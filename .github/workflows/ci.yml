@@ -64,6 +64,8 @@ jobs:
         run: yarn install --immutable
       - name: Run proxy tests
         run: yarn test:server
+      - name: Run auth client tests
+        run: yarn test:client
       - name: Run simulator tests
         run: yarn test:ras
       - name: Build frontend

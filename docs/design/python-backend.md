@@ -142,7 +142,10 @@ See [ADR 0002](../adr/0002-parent-account-security.md) for the security baseline
    in the pending signup session** (200). Codes only work in the browser session
    that signed up; elsewhere they return 409. `POST auth/email/verify/resend`
    sends a new code.
-4. `POST auth/login` authenticates with email/password.
+4. `POST auth/login` authenticates with email/password (200). Wrong password and
+   unknown email return the same 400. After 5 failures for one email in 5 minutes,
+   further attempts, even correct ones, return 400 `too_many_login_attempts`. An
+   unverified account gets 401 with a pending `verify_email` flow and a new code.
 5. `POST auth/password/request` sends a reset email; `POST auth/password/reset`
    takes the reset `key` and new `password`.
 6. `DELETE auth/session` logs out; `GET auth/session` reads the current session.
@@ -154,9 +157,10 @@ delegation and independently audited agent permissions are not implemented.
 Email verification proves control of a mailbox, not guardianship.
 
 Parent-facing React routes: `/registrieren` (signup), `/registrieren/bestaetigen`
-(code entry and resend) and `/konto` (signed-in landing). Login, logout and
-password-reset screens are not implemented yet; reset emails still point at
-unimplemented frontend paths. Development email is captured in Mailpit at
+(code entry and resend), `/anmelden` (sign in) and `/konto` (signed-in landing
+with sign-out; redirects to `/anmelden` without a session). Password-reset
+screens are not implemented yet; reset emails still point at unimplemented
+frontend paths. Development email is captured in Mailpit at
 `http://localhost:8025`; it is not sent to actual families.
 
 ## Local startup and validation
