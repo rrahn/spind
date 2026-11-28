@@ -3,6 +3,7 @@ import re
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.contrib.sessions.backends.db import SessionStore
 from django.core import mail
 from django.test import Client
 
@@ -139,3 +140,56 @@ def test_signup_and_reset_csrf_and_password_validation():
     assert response.status_code == 400
     assert not User.objects.filter(email="x@example.invalid").exists()
     assert send(client, "auth/password/request", {"email": "unknown@example.invalid"}).status_code == 200
+
+
+def login(client, email, password):
+    return send(client, "auth/login", {"email": email, "password": password})
+
+
+def test_login_rotates_session_and_csrf_and_logout_ends_it(guardian):
+    client = Client(enforce_csrf_checks=True)
+    planted = SessionStore()
+    planted.create()
+    client.cookies["sessionid"] = planted.session_key
+    client.get("/_allauth/browser/v1/config")
+    old_csrf = client.cookies["csrftoken"].value
+    assert login(client, guardian.email, "Correct-test-password-523!").status_code == 200
+    assert client.cookies["sessionid"].value != planted.session_key
+    assert not SessionStore().exists(planted.session_key)
+    new_csrf = client.cookies["csrftoken"].value
+    assert new_csrf != old_csrf
+    assert client.get("/api/pupils").status_code == 200
+    assert client.delete("/_allauth/browser/v1/auth/session", HTTP_X_CSRFTOKEN=old_csrf).status_code == 403
+    assert client.delete("/_allauth/browser/v1/auth/session", HTTP_X_CSRFTOKEN=new_csrf).status_code == 401
+    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/_allauth/browser/v1/auth/session").status_code == 401
+
+
+def test_login_failure_does_not_reveal_whether_account_exists(guardian):
+    wrong_password = login(Client(enforce_csrf_checks=True), guardian.email, "Wrong-test-password-523!")
+    unknown_email = login(Client(enforce_csrf_checks=True), "nobody@example.invalid", "Wrong-test-password-523!")
+    assert wrong_password.status_code == unknown_email.status_code == 400
+    assert wrong_password.json() == unknown_email.json()
+
+
+def test_repeated_failed_logins_are_rate_limited_even_for_the_right_password(guardian):
+    client = Client(enforce_csrf_checks=True)
+    statuses = [login(client, guardian.email, "Wrong-test-password-523!").status_code for _ in range(5)]
+    assert statuses == [400] * 5
+    locked = login(client, guardian.email, "Correct-test-password-523!")
+    assert locked.status_code == 400
+    assert [e["code"] for e in locked.json()["errors"]] == ["too_many_login_attempts"]
+    assert client.get("/api/pupils").status_code == 401
+
+
+def test_unverified_guardian_login_is_led_into_code_verification():
+    user = User.objects.create_user(username="unverified", email="unverified@example.invalid", password="Correct-test-password-523!")
+    EmailAddress.objects.create(user=user, email=user.email, primary=True, verified=False)
+    client = Client(enforce_csrf_checks=True)
+    response = login(client, user.email, "Correct-test-password-523!")
+    assert response.status_code == 401
+    assert [f["id"] for f in response.json()["data"]["flows"] if f.get("is_pending")] == ["verify_email"]
+    assert client.get("/api/pupils").status_code == 401
+    assert send(client, "auth/email/verify", {"key": verification_code(mail.outbox[-1])}).status_code == 200
+    assert EmailAddress.objects.get(user=user).verified
+    assert client.get("/api/pupils").status_code == 200

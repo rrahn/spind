@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
@@ -9,6 +10,12 @@ from locker_tools.web.booking.models import (
     ClassGroup, Classroom, Floor, Locker, LockerUnit,
     Placement, Pupil, School, SchoolYear, User,
 )
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limits():
+    # allauth counts failed logins in the cache; without this, counts leak between tests.
+    cache.clear()
 
 
 @pytest.fixture

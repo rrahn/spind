@@ -16,24 +16,32 @@ function csrfToken(): string | undefined {
     return document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1];
 }
 
+const unavailable = (status: number): AllauthResponse => ({ status, errors: [{ message: 'Der Server ist gerade nicht erreichbar.', code: 'unavailable' }] });
+
 async function request(method: string, path: string, body?: unknown): Promise<AllauthResponse> {
-    if (method !== 'GET' && !csrfToken()) {
-        await fetch(`${BASE}/config`, { credentials: 'same-origin' });
+    let response: Response;
+    try {
+        if (method !== 'GET' && !csrfToken()) {
+            await fetch(`${BASE}/config`, { credentials: 'same-origin' });
+        }
+        // The token is read per request because login and logout rotate it.
+        response = await fetch(BASE + path, {
+            method,
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+                ...(method !== 'GET' ? { 'X-CSRFToken': csrfToken() ?? '' } : {}),
+            },
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+        });
+    } catch {
+        return unavailable(0);
     }
-    const response = await fetch(BASE + path, {
-        method,
-        credentials: 'same-origin',
-        headers: {
-            Accept: 'application/json',
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-            ...(method !== 'GET' ? { 'X-CSRFToken': csrfToken() ?? '' } : {}),
-        },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
     try {
         return await response.json();
     } catch {
-        return { status: response.status, errors: [{ message: 'Der Server ist gerade nicht erreichbar.', code: 'unavailable' }] };
+        return unavailable(response.status);
     }
 }
 
@@ -45,6 +53,9 @@ export type SignupInput = { email: string; password: string; first_name: string;
 
 export const allauth = {
     signup: (input: SignupInput) => request('POST', '/auth/signup', input),
+    login: (email: string, password: string) => request('POST', '/auth/login', { email, password }),
+    // allauth answers a successful logout with 401: the session is now anonymous.
+    logout: () => request('DELETE', '/auth/session'),
     verifyEmail: (key: string) => request('POST', '/auth/email/verify', { key }),
     resendVerification: () => request('POST', '/auth/email/verify/resend'),
     session: () => request('GET', '/auth/session'),

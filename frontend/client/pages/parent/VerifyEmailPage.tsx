@@ -44,6 +44,7 @@ export default function VerifyEmailPage() {
     if (stage === 'expired') {
         return <AuthLayout eyebrow="E-MAIL BESTÄTIGEN" title="Bitte starte neu." intro="Die Bestätigung ist in diesem Browser nicht mehr aktiv. Codes gelten nur im Browserfenster, in dem du dich registriert hast.">
             <Link className="pp-primary" to="/registrieren">Zur Registrierung <span aria-hidden="true">→</span></Link>
+            <p className="pp-form-note">Schon registriert? <Link className="pp-text" to="/anmelden">Melde dich an</Link>, um einen neuen Code zu erhalten.</p>
         </AuthLayout>;
     }
 

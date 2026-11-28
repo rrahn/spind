@@ -37,6 +37,7 @@ current guidance (OWASP Password Storage Cheat Sheet, NIST SP 800-63B rev. 4).
   CSRF token header. The SPA calls Django same-origin ([ADR 0003](0003-same-origin-api-proxy.md)).
 - No client-side password hashing: it adds nothing over TLS and turns the hash
   into the password.
-- Forms use correct `autocomplete` values (`new-password`, `one-time-code`) and
-  a show-password toggle instead of a repeat field, so password managers work.
+- Forms use correct `autocomplete` values (`new-password`, `current-password`,
+  `one-time-code`) and a show-password toggle instead of a repeat field, so
+  password managers work.
 - Production: HTTPS only, HSTS, `Secure` cookies and a CSP (E13).

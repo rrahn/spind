@@ -8,6 +8,7 @@
     "test": "jest",
     "test:ras": "node --test server/tests/rasSimulator.test.cjs",
     "test:server": "node --test server/tests/djangoProxy.test.cjs",
+    "test:client": "node --test client/api/allauth.test.mts",
     "dev": "yarn run storybook & yarn run server-dev",
     "build": "webpack --mode production",
     "storybook": "storybook dev -p 6006 --disable-telemetry",
