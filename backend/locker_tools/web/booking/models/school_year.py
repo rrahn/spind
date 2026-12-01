@@ -11,7 +11,6 @@ class SchoolYear(IdentifiedModel):
     access_starts = models.DateField()
     access_ends = models.DateField()
     booking_opens = models.DateTimeField()
-    booking_closes = models.DateTimeField()
     booking_enabled = models.BooleanField(default=False)
     price_cents = models.PositiveIntegerField()
     currency = models.CharField(max_length=3, default="EUR")
@@ -20,5 +19,7 @@ class SchoolYear(IdentifiedModel):
         constraints = [
             models.UniqueConstraint(fields=["school", "label"], name="school_year_label_unique"),
             models.CheckConstraint(condition=Q(access_ends__gt=F("access_starts")), name="year_access_dates_ordered"),
-            models.CheckConstraint(condition=Q(booking_closes__gt=F("booking_opens")), name="year_booking_dates_ordered"),
+            models.UniqueConstraint(
+                fields=["school"], condition=Q(booking_enabled=True), name="one_released_year_per_school",
+            ),
         ]

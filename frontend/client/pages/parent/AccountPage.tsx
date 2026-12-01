@@ -1,19 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { allauth, AllauthUser } from '../../api/allauth';
-import AuthLayout from './AuthLayout';
+import { allauth } from '../../api/allauth';
+import { getOverview, Overview } from '../../api/portal';
+import { Brand } from '../../components/ParentBrand';
+import '../ParentPortalPrototype.css';
+import '../BookingPanelPrototype.css';
+import './Dashboard.css';
+import AccountMenu from './AccountMenu';
 import { LoginState } from './LoginPage';
+import { BookingsPanel, ChildrenList } from './OverviewPanels';
 
 export default function AccountPage() {
     const navigate = useNavigate();
-    const [user, setUser] = useState<AllauthUser>();
+    const [overview, setOverview] = useState<Overview>();
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
 
     useEffect(() => {
-        allauth.session().then(response => {
-            if (response.status === 200 && response.data?.user) setUser(response.data.user);
-            else navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
+        getOverview().then(result => {
+            if (result.kind === 'ok') setOverview(result.overview);
+            else if (result.kind === 'signed-out') navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
+            else setError('Deine Übersicht konnte nicht geladen werden. Bitte versuche es später erneut.');
         });
     }, [navigate]);
 
@@ -26,10 +33,19 @@ export default function AccountPage() {
         else setError('Die Abmeldung ist fehlgeschlagen. Bitte versuche es erneut.');
     }
 
-    if (!user) return null;
-    return <AuthLayout eyebrow="DEIN KONTO" title={`Willkommen, ${user.display}.`} intro="Du bist angemeldet und deine E-Mail-Adresse ist bestätigt.">
-        <p className="pp-notice" role="status">Als Nächstes kannst du hier deine Kinder anlegen und ein Schließfach buchen.</p>
-        <button type="button" className="pp-secondary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Wird abgemeldet …' : 'Abmelden'}</button>
-        {error && <p role="alert" className="pp-notice pp-notice-error">{error}</p>}
-    </AuthLayout>;
+    const guardian = overview?.guardian;
+    return <div className="pp-root pp-variant-B">
+        <header className="pp-header">
+            <Brand />
+            {guardian && <AccountMenu firstName={guardian.first_name} fullName={`${guardian.first_name} ${guardian.last_name}`.trim() || guardian.email}
+                email={guardian.email} signingOut={signingOut} onSignOut={signOut} />}
+        </header>
+        <main className="pp-dashboard">
+            {error && <p role="alert" className="pp-notice pp-notice-error">{error}</p>}
+            {overview && <div className="pp-management-layout">
+                <ChildrenList items={overview.children} />
+                <BookingsPanel overview={overview} />
+            </div>}
+        </main>
+    </div>;
 }

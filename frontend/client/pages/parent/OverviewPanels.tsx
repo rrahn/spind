@@ -1,0 +1,84 @@
+import React from 'react';
+import { Child, Overview, OverviewBooking } from '../../api/portal';
+
+const date = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+function Field({ caption, children }: { caption: string; children: React.ReactNode }) {
+    return <div><dt>{caption}</dt><dd>{children}</dd></div>;
+}
+
+export function ChildrenList({ items }: { items: Child[] }) {
+    return <aside className="pp-management-sidebar" aria-labelledby="pp-children-heading">
+        <div className="pp-section-heading"><h2 id="pp-children-heading">Meine Kinder</h2><span className="pp-count">{items.length}</span></div>
+        {items.length ? <div className="pp-profile-list">{items.map(child => <article key={child.id} className="pp-profile">
+            <div className="pp-profile-heading"><div>
+                <h3>{child.first_name} {child.last_name}</h3>
+                <p className="pp-profile-meta">{child.class_label ? `Klasse ${child.class_label} · Raum ${child.classroom}` : 'Noch keiner Klasse zugeordnet'}</p>
+            </div></div>
+        </article>)}</div> : <p className="pp-profile-empty">Noch keine Kinder registriert. Lege zuerst ein Kinderprofil an, danach kannst du ein Schließfach buchen.</p>}
+    </aside>;
+}
+
+const HISTORY_STATUS: Record<OverviewBooking['status'], string> = {
+    confirmed: 'Läuft noch',
+    cancelled: 'Gekündigt',
+    ended: 'Beendet',
+};
+
+function CurrentBooking({ booking }: { booking: OverviewBooking }) {
+    return <article className="pp-dash-booking">
+        <div className="pp-small-locker">
+            <span className="pp-locker-vents" aria-hidden="true" />
+            <div className="pp-locker-center"><strong>{booking.locker}</strong></div>
+            <span className="pp-locker-handle" aria-hidden="true" />
+        </div>
+        <div className="pp-dash-booking-info">
+            <header className="pp-dash-booking-head">
+                <h2 className="pp-booking-child-name">{booking.child_name}</h2>
+                <span className="pp-tag pp-tag-ready">Gebucht am <time dateTime={booking.booked_at}>{date(booking.booked_at)}</time></span>
+            </header>
+            <dl className="pp-dash-booking-meta">
+                <Field caption="Buchungszeitraum">Schuljahr {booking.school_year}</Field>
+                <Field caption="Klassenraum">{booking.classroom}</Field>
+                <Field caption="Ort">{booking.location}</Field>
+            </dl>
+        </div>
+    </article>;
+}
+
+function Availability({ overview }: { overview: Overview }) {
+    const { release, children } = overview;
+    const bookable = children.filter(child => child.can_book);
+    if (!release.open) return <section className="pp-compact-availability">
+        <h2>Buchung derzeit geschlossen</h2>
+        <p>Die Verwaltung hat noch kein neues Schuljahr zur Buchung freigegeben. Bestehende Buchungen bleiben sichtbar.</p>
+    </section>;
+    if (!bookable.length) return <section className="pp-compact-availability">
+        <h2>Schließfach buchen · Schuljahr {release.school_year}</h2>
+        <p>{children.length ? `Für das Schuljahr ${release.school_year} ist kein weiteres Kind buchbar.` : 'Registriere zuerst ein Kind in der Kinderverwaltung.'}</p>
+    </section>;
+    return <>{bookable.map(child => <section className="pp-compact-availability" key={child.id}>
+        <h2>Schließfach buchen</h2>
+        <div className="pp-booking-offer">
+            <dl className="pp-booking-meta">
+                <Field caption="Kind">{child.first_name} {child.last_name}</Field>
+                <Field caption="Buchungszeitraum">Schuljahr {release.school_year}</Field>
+            </dl>
+        </div>
+    </section>)}</>;
+}
+
+export function BookingsPanel({ overview }: { overview: Overview }) {
+    const { current_bookings: current, past_bookings: past } = overview;
+    return <section className="pp-booking-panel pp-compact-panel" aria-labelledby="pp-bookings-heading">
+        <div className="pp-section-heading"><h1 id="pp-bookings-heading">Meine Schließfächer</h1><span className="pp-count">{current.length} gebucht</span></div>
+        <div className="pp-locker-bookings">{current.map(booking => <CurrentBooking key={booking.id} booking={booking} />)}</div>
+        {!current.length && <p className="pp-compact-empty">Keine laufende Buchung.</p>}
+        <Availability overview={overview} />
+        <section className="pp-compact-history"><h2>Ältere Buchungen</h2>
+            {past.length ? <div className="pp-history-scroll" tabIndex={0} role="region" aria-label="Ältere Buchungen – scrollbare Liste">
+                {past.map(booking => <article key={booking.id}><div><strong>{booking.locker}</strong><span>{booking.child_name}</span><span>Schuljahr {booking.school_year}</span></div><span className="pp-tag">{HISTORY_STATUS[booking.status]}</span></article>)}
+            </div> : <p className="pp-history-empty">Noch keine älteren Buchungen.</p>}
+        </section>
+    </section>;
+}

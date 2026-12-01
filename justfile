@@ -100,7 +100,11 @@ test-db *args: test-db-down test-db-up
 # Migrate the running test database and seed synthetic login scenarios for manual exploration.
 test-db-seed: test-db-up
     cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web migrate --noinput
-    cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web seed_auth_scenarios
+    cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web seed_dashboard_scenarios
+
+# Seed synthetic guardians, a demo school with a released school year and a sample family into the running stack.
+seed:
+    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
 
 api-test:
     just test-pg
