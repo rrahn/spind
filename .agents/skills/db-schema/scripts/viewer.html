@@ -128,8 +128,10 @@
   const world = document.getElementById('world'), svg = document.getElementById('edges'), stage = document.getElementById('stage');
   const panel = document.getElementById('panel'), search = document.getElementById('search');
   const view = { x: 40, y: 30, k: 1 };
-  let positions = {};
-  try { positions = JSON.parse(localStorage.getItem(storeKey) || '{}'); } catch { positions = {}; }
+  // Null-prototype dict: a table named e.g. "constructor" must not look already positioned.
+  const dict = o => Object.assign(Object.create(null), o);
+  let positions = dict();
+  try { positions = dict(JSON.parse(localStorage.getItem(storeKey) || '{}')); } catch { positions = dict(); }
   let selected = null, hotCol = null;
   const cards = new Map();
 
@@ -408,7 +410,7 @@
     if (ev.key === '/') { ev.preventDefault(); search.focus(); }
   });
   document.getElementById('fit').onclick = fit;
-  document.getElementById('relayout').onclick = () => { positions = {}; save(); layout(true); placeCards(); renderEdges(); fit(); };
+  document.getElementById('relayout').onclick = () => { positions = dict(); save(); layout(true); placeCards(); renderEdges(); fit(); };
   document.getElementById('mermaid').onclick = async ev => {
     const text = mermaid();
     try { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copied'; }
