@@ -1,5 +1,6 @@
 import io
 from datetime import date, timedelta
+from unittest.mock import patch
 
 import pytest
 from allauth.account.models import EmailAddress
@@ -181,3 +182,15 @@ def test_dashboard_seed_is_idempotent_and_bookable():
     assert [b["child_name"] for b in data["current_bookings"]] == ["Mila Beispiel"]
     assert {b["school_year"] for b in data["current_bookings"]} == {data["release"]["school_year"]}
     assert len(data["past_bookings"]) == 2
+
+
+def test_dashboard_seed_reruns_after_rollover():
+    call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+    next_year = timezone.localdate().replace(day=1) + timedelta(days=366)
+    with patch("django.utils.timezone.localdate", return_value=next_year):
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+    mila = Pupil.objects.get(first_name="Mila")
+    assert all(
+        Booking.objects.filter(placement=placement, status=Booking.Status.CONFIRMED).count() <= 1
+        for placement in Placement.objects.filter(pupil=mila)
+    )

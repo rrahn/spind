@@ -83,9 +83,10 @@ class Command(BaseCommand):
         child("Jonas", [(this, "5A", "108"), (upcoming, "6A", "108")])
 
         def book(placement, locker, status):
-            slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=placement.school_year)
-            if Booking.objects.filter(slot=slot, placement=placement).update(status=status):
+            # Reconcile per placement: after a rollover an existing booking may sit on another locker.
+            if Booking.objects.filter(placement=placement).update(status=status):
                 return
+            slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=placement.school_year)
             hold = Hold.objects.create(slot=slot, placement=placement, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(slot=slot, placement=placement, hold=hold, status=status, amount_cents=2000, currency="EUR")
 
