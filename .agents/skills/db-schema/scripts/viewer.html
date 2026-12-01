@@ -107,11 +107,14 @@
       else unique.add(ix.columns[0]);
     }
     t.meta = { pk, fkCols, unique, partial };
+    // Unconditional unique keys; an FK covering one of them allows at most one child per parent.
+    const keys = [[...pk], ...t.constraints.filter(c => c.kind === 'u').map(c => c.columns),
+      ...t.indexes.filter(ix => ix.unique && !ix.predicate && ix.columns && ix.columns.every(Boolean)).map(ix => ix.columns)];
     for (const fk of t.fks) {
       if (!tables.has(fk.ref_table)) continue;
       const col = fk.columns[0];
       const nullable = fk.columns.some(c => t.columns.find(x => x.name === c)?.nullable);
-      const oneToOne = fk.columns.length === 1 && (unique.has(col) || pk.has(col) && pk.size === 1);
+      const oneToOne = keys.some(k => k.length && k.every(c => fk.columns.includes(c)));
       edges.push({ from: t.name, to: fk.ref_table, fromCol: col, toCol: fk.ref_columns[0], nullable, oneToOne, fk });
     }
   }
