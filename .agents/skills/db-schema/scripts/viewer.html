@@ -102,7 +102,7 @@
     const unique = new Set(), partial = new Map();
     for (const c of t.constraints) if (c.kind === 'u' && c.columns.length === 1) unique.add(c.columns[0]);
     for (const ix of t.indexes) {
-      if (!ix.unique || ix.primary || !ix.columns || ix.columns.length !== 1) continue;
+      if (!ix.unique || ix.primary || !ix.columns || ix.columns.length !== 1 || !ix.columns[0]) continue;
       if (ix.predicate) partial.set(ix.columns[0], [...(partial.get(ix.columns[0]) || []), ix]);
       else unique.add(ix.columns[0]);
     }

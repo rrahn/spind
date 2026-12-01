@@ -48,10 +48,11 @@ idx as (
         'name', ic.relname,
         'unique', i.indisunique,
         'primary', i.indisprimary,
+        -- Key columns only (no INCLUDE); expression keys stay as null placeholders.
         'columns', (
             select json_agg(a.attname order by k.ord)
-            from unnest(i.indkey::int2[]) with ordinality k(attnum, ord)
-            join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+            from unnest((i.indkey::int2[])[0:i.indnkeyatts - 1]) with ordinality k(attnum, ord)
+            left join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum and k.attnum > 0
         ),
         'predicate', pg_get_expr(i.indpred, i.indrelid),
         'definition', pg_get_indexdef(i.indexrelid)
