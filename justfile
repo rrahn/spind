@@ -110,12 +110,13 @@ db-schema source="branch":
     psql_json='psql -XAtq -v ON_ERROR_STOP=1'
     case "{{source}}" in
       branch)
-        name=spind-schema-db port="${SCHEMA_DB_PORT:-55433}"
-        docker stop "$name" >/dev/null 2>&1 || true
+        # Per-run container on a free host port, so parallel runs (other worktrees) never collide.
+        name="spind-schema-db-$$"
         trap 'docker stop "$name" >/dev/null 2>&1 || true' EXIT
         docker run -d --rm --name "$name" --tmpfs /var/lib/postgresql/data \
             -e POSTGRES_USER=locker -e POSTGRES_PASSWORD=test-only -e POSTGRES_DB=lockerdb \
-            -p "127.0.0.1:$port:5432" postgres:17-alpine >/dev/null
+            -p 127.0.0.1::5432 postgres:17-alpine >/dev/null
+        port=$(docker port "$name" 5432/tcp | head -n1 | sed 's/.*://')
         until docker exec "$name" pg_isready -h 127.0.0.1 -U locker -d lockerdb >/dev/null 2>&1; do sleep 0.5; done
         (cd {{backend_dir}} && env POSTGRES_HOST=127.0.0.1 POSTGRES_PORT="$port" POSTGRES_USER=locker POSTGRES_DB=lockerdb POSTGRES_PASSWORD=test-only {{test_db_django}} uv run locker-web migrate --noinput >/dev/null)
         json=$(docker exec -i "$name" $psql_json -U locker -d lockerdb < "$scripts/introspect.sql")

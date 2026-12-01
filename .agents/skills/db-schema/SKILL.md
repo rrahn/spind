@@ -10,7 +10,7 @@ Generates `build/db-schema.html`: a single self-contained page (no network) draw
 ## Steps
 
 1. Pick the source:
-   - `just db-schema`: this checkout's migrations applied to a throwaway Postgres (container `spind-schema-db`, port `SCHEMA_DB_PORT`, default 55433, removed on exit). Needs only Docker and uv. Use it for "what does this branch's schema look like".
+   - `just db-schema`: this checkout's migrations applied to a throwaway Postgres (a per-run container `spind-schema-db-<pid>` on a free port, removed on exit, so parallel runs from several worktrees are safe). Needs only Docker and uv. Use it for "what does this branch's schema look like".
    - `just db-schema live`: the database of the running compose stack (`just up`), with whatever migrations it has applied. Use it to inspect a deployed/dev stack as-is.
 2. Run it. Done when it prints `build/db-schema.html: <n> tables` and the `file://` URL (macOS also opens it). A migrate or psql error aborts with a non-zero exit; report it rather than rendering stale output.
 3. Hand the user the `file://` URL. To check it yourself in the integrated browser, open that URL; the worktree is a trusted folder, `/tmp` is not.
