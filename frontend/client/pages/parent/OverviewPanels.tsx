@@ -20,7 +20,7 @@ export function ChildrenList({ items }: { items: Child[] }) {
 }
 
 const HISTORY_STATUS: Record<OverviewBooking['status'], string> = {
-    confirmed: 'Läuft noch',
+    confirmed: 'Gebucht',
     cancelled: 'Gekündigt',
     ended: 'Beendet',
 };
