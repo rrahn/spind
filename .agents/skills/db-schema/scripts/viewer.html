@@ -159,9 +159,16 @@
         col.sort((a, b) => bary(a) - bary(b)); place(col);
       });
     }
+    const placed = force ? [] : vis.filter(t => positions[t.name]), fresh = [];
     cols.forEach((col, i) => col.forEach(t => {
-      if (force || !positions[t.name]) positions[t.name] = { x: i * (CARD_W + COL_GAP), y: y.get(t.name) };
+      if (force || !positions[t.name]) { positions[t.name] = { x: i * (CARD_W + COL_GAP), y: y.get(t.name) }; fresh.push(t.name); }
     }));
+    // Newly revealed tables go as one block below the tables already on the canvas.
+    if (placed.length && fresh.length) {
+      const bottom = Math.max(...placed.map(t => positions[t.name].y + height(t)));
+      const dy = bottom + 2 * ROW_GAP - Math.min(...fresh.map(n => positions[n].y));
+      fresh.forEach(n => { positions[n].y += dy; });
+    }
   }
 
   function renderCards() {
