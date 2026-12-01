@@ -31,8 +31,9 @@ def main() -> int:
         return 1
     schema["title"] = args.title or schema.get("database") or "Database schema"
 
-    # "</" inside a <script> block would end it early; JSON allows the escaped form.
-    data = json.dumps(schema, ensure_ascii=False).replace("</", "<\\/")
+    # Any "<" (e.g. "</script>" or "<!--" in a comment) can derail the HTML script parser;
+    # \u003c is the same character to JSON.parse.
+    data = json.dumps(schema, ensure_ascii=False).replace("<", "\\u003c")
     page = TEMPLATE.read_text().replace("__TITLE__", html.escape(schema["title"])).replace("__SCHEMA__", data)
 
     if args.out:
