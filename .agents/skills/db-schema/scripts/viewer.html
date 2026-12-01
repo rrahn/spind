@@ -230,7 +230,6 @@
       out += `<g class="edge-group" data-i="${i}"><title>${esc(label)}</title><path class="edge-hit" d="${path}"/><path class="edge" d="${path} ${marks}"/></g>`;
     });
     svg.innerHTML = out;
-    svg.querySelectorAll('.edge-hit').forEach(h => h.addEventListener('click', ev => { ev.stopPropagation(); select(edges[h.parentNode.dataset.i].to); }));
     applyHighlight();
   }
 
@@ -353,7 +352,10 @@
     const header = ev.target.closest('.card header');
     const row = ev.target.closest('.row');
     const card = ev.target.closest('.card');
-    if (header) {
+    const edge = ev.target.closest('.edge-hit');
+    if (edge) {
+      drag = { kind: 'edge', i: +edge.parentNode.dataset.i };
+    } else if (header) {
       const n = card.dataset.table;
       drag = { kind: 'card', n, sx: ev.clientX, sy: ev.clientY, ox: positions[n].x, oy: positions[n].y, moved: false };
     } else if (card) {
@@ -365,7 +367,7 @@
     stage.setPointerCapture(ev.pointerId);
   });
   stage.addEventListener('pointermove', ev => {
-    if (!drag || drag.kind === 'click') return;
+    if (!drag || drag.kind === 'click' || drag.kind === 'edge') return;
     const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     if (drag.kind === 'pan') { view.x = drag.ox + dx; view.y = drag.oy + dy; applyView(); }
@@ -376,6 +378,7 @@
     stage.classList.remove('panning');
     if (drag.kind === 'card') { if (drag.moved) save(); else select(drag.n); }
     else if (drag.kind === 'pan' && !drag.moved) select(null);
+    else if (drag.kind === 'edge') select(edges[drag.i].to, true);
     else if (drag.kind === 'click') {
       const ref = drag.col && tables.get(drag.n).meta.fkCols.get(drag.col);
       if (ref && tables.has(ref.table)) { select(ref.table, true); hotCol = { table: ref.table, col: ref.column }; applyHighlight(); }
