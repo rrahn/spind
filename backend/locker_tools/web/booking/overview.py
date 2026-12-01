@@ -66,7 +66,7 @@ def guardian_overview(user):
         booked_year = booking.slot.school_year
         if booking.status not in ACTIVE or booked_year.access_ends <= today:
             return False
-        return current_year is None or booked_year.access_starts >= current_year.access_starts
+        return current_year is None or booked_year.pk == current_year.pk
 
     released_booked = {b.placement.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
 

@@ -11,6 +11,7 @@ from locker_tools.web.booking.models import (
     Booking,
     ClassGroup,
     Hold,
+    Locker,
     LockerSlot,
     Placement,
     Pupil,
@@ -132,6 +133,23 @@ def test_releasing_next_year_moves_running_year_to_history(client, inventory):
     assert [b["school_year"] for b in data["current_bookings"]] == ["2026/27"]
     assert data["past_bookings"] == []
     assert data["children"][0]["can_book"] is False
+
+
+def test_withdrawn_release_keeps_one_current_year(client, inventory):
+    running = SchoolYear.objects.create(
+        school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+        booking_opens=timezone.now() - timedelta(days=300), price_cents=2000,
+    )
+    group = ClassGroup.objects.create(school_year=running, label="6A", classroom=inventory["room"])
+    placement = Placement.objects.create(pupil=inventory["pupil"], class_group=group, school_year=running)
+    other_locker = Locker.objects.create(unit=inventory["locker"].unit, compartment=2)
+    book(placement, other_locker, running)
+    book(inventory["placement"], inventory["locker"], inventory["year"])
+
+    SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+    data = client.get("/api/overview").json()
+    assert [b["school_year"] for b in data["current_bookings"]] == ["2026/27"]
+    assert [b["school_year"] for b in data["past_bookings"]] == ["2027/28"]
 
 
 def test_overview_never_shows_other_guardians_data(inventory, other_guardian):
