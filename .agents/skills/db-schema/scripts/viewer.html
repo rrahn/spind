@@ -82,7 +82,7 @@
   <span class="meta" id="meta"></span>
 </div>
 <div id="stage"><div id="world"><svg id="edges"></svg></div></div>
-<aside id="panel" aria-live="polite"></aside>
+<aside id="panel" aria-live="polite" inert></aside>
 <div id="help">Drag background to pan · wheel to zoom · drag a header to move · click a table for details · click an FK column to jump · Esc clears</div>
 <script id="schema-data" type="application/json">__SCHEMA__</script>
 <script>
@@ -281,7 +281,7 @@
 
   function showPanel(name) {
     const t = tables.get(name);
-    if (!t) { panel.classList.remove('open'); return; }
+    if (!t) { panel.classList.remove('open'); panel.inert = true; return; }
     const out = edges.filter(e => e.from === name), inc = edges.filter(e => e.to === name);
     const link = n => `<a href="#" data-go="${esc(n)}">${esc(n)}</a>`;
     panel.innerHTML = `<button class="close" aria-label="Close details">×</button><h2>${esc(t.name)}</h2>` +
@@ -294,7 +294,7 @@
       `<h3>Referenced by (${inc.length})</h3>` + (inc.length ? `<ul>${inc.map(e => `<li>${link(e.from)}.<code>${esc(e.fromCol)}</code> ${e.oneToOne ? '(1:1)' : '(1:n)'}</li>`).join('')}</ul>` : '<p class="null">None</p>') +
       `<h3>Constraints</h3><ul>${t.constraints.map(c => `<li><strong>${constraintLabel(c)}</strong> <code>${esc(c.name)}</code><br><code>${esc(c.definition)}</code></li>`).join('')}</ul>` +
       `<h3>Indexes</h3><ul>${t.indexes.map(i => `<li><code>${esc(i.name)}</code>${i.unique ? ' <strong>unique</strong>' : ''}${i.predicate ? ' <strong>partial</strong>' : ''}<br><code>${esc(i.definition)}</code></li>`).join('')}</ul>`;
-    panel.classList.add('open');
+    panel.classList.add('open'); panel.inert = false;
     panel.querySelector('.close').onclick = () => select(null);
     panel.querySelectorAll('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); select(a.dataset.go, true); });
   }
