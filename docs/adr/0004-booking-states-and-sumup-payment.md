@@ -28,15 +28,23 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   backend retrieves the checkout and compares merchant, reference, amount and
   currency before consuming the hold.
 - **"Old" is derived, not stored.** One school year per school is released
-  for booking at a time. When management activates the next school year, all
-  bookings of the previous one count as past bookings and their codes are reset
-  with the new year; no status transition or job is involved.
+  for booking at a time. Two moments are kept apart:
+  - *Release* (management opens booking for the next year): the guardian
+    overview focuses on that year and lists the running year's bookings as past.
+    This is display only; the running booking keeps its locker and code until
+    its access term ends.
+  - *Rollover* (the next year's access term starts): only now may codes of the
+    previous year's bookings be reset. A next-year booking never replaces the
+    current occupant's code before then.
+
+  No status transition or job is involved in either.
 - **Cancellation refund rule is open**: full before the school year starts,
   pro rata or none. The SumUp API supports full and partial refunds, so this is
   a business decision for #73, not a technical constraint.
 
 `Booking.status` therefore holds `confirmed`, `cancelled` and `revoked`; the
-current `pending` value and its default go away when checkout is built (#69).
+current `pending` (and default) and stored `ended` values go away when checkout
+is built (#69).
 Payment outcomes stay on `PaymentAttempt`, separate from the booking.
 
 Sources: [Hosted Checkout](https://developer.sumup.com/online-payments/checkouts/hosted-checkout/),
