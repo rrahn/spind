@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root {
+    --bg: #f6f7f5; --card: #ffffff; --ink: #1d2a33; --muted: #6b7780; --line: #d5dbd8;
+    --edge: #8a9aa3; --accent: #1f7a72; --pk: #b7791f; --fk: #2b6cb0; --uq: #805ad5; --dim: .18;
+    --panel: #ffffff; --row-h: 22px; --head-h: 34px;
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15191c; --card: #1f252a; --ink: #e3e8ea; --muted: #94a1a8; --line: #36414a;
+      --edge: #6c7c86; --accent: #4fd1c5; --pk: #f6ad55; --fk: #63b3ed; --uq: #b794f4; --panel: #1b2024; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+  #toolbar { position: fixed; inset: 0 0 auto 0; height: 48px; display: flex; gap: 10px; align-items: center;
+    padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 10; flex-wrap: nowrap; overflow-x: auto; }
+  #toolbar h1 { font-size: 14px; margin: 0 8px 0 0; white-space: nowrap; }
+  #toolbar input[type=search] { width: 220px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
+  #toolbar button { padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; cursor: pointer; white-space: nowrap; }
+  #toolbar button:hover { border-color: var(--accent); }
+  #groups { display: flex; gap: 8px; align-items: center; }
+  #groups label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; color: var(--muted); }
+  .meta { color: var(--muted); white-space: nowrap; margin-left: auto; font-size: 12px; }
+  #stage { position: fixed; inset: 48px 0 0 0; cursor: grab; }
+  #stage.panning { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .edge { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+  .edge-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: pointer; }
+  .edge-group.hot .edge { stroke: var(--accent); stroke-width: 2.4; }
+  .edge-group.dim { opacity: var(--dim); }
+  .card { position: absolute; width: 280px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08); user-select: none; overflow: hidden; }
+  .card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .card.dim { opacity: var(--dim); }
+  .card.match { box-shadow: 0 0 0 3px #ecc94b; }
+  .card header { height: var(--head-h); display: flex; align-items: center; gap: 8px; padding: 0 10px; cursor: move;
+    border-bottom: 1px solid var(--line); font-weight: 650; border-top: 4px solid var(--group, var(--accent)); }
+  .card header span.count { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 11px; }
+  .row { height: var(--row-h); display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; }
+  .row:nth-child(odd) { background: color-mix(in srgb, var(--bg) 45%, transparent); }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .type { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; white-space: nowrap; }
+  .row.fk { cursor: pointer; }
+  .row.fk:hover .name { text-decoration: underline; }
+  .row.hot { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+  .badges { display: flex; gap: 2px; }
+  .badge { font-size: 9px; font-weight: 700; padding: 0 3px; border-radius: 3px; line-height: 14px; }
+  .badge.pk { color: var(--pk); border: 1px solid var(--pk); }
+  .badge.fk { color: var(--fk); border: 1px solid var(--fk); }
+  .badge.uq { color: var(--uq); border: 1px solid var(--uq); }
+  .null { color: var(--muted); }
+  #panel { position: fixed; top: 48px; right: 0; bottom: 0; width: min(460px, 92vw); background: var(--panel); border-left: 1px solid var(--line);
+    overflow: auto; padding: 14px 16px 30px; transform: translateX(100%); transition: transform .15s; z-index: 9; }
+  #panel.open { transform: none; }
+  #panel h2 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
+  #panel h3 { margin: 18px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #panel table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #panel td, #panel th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  #panel code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; overflow-wrap: anywhere; }
+  #panel a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  #panel a:hover { text-decoration: underline; }
+  #panel .close { float: right; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+  #panel ul { margin: 0; padding-left: 18px; }
+  #panel li { margin: 3px 0; }
+  #help { position: fixed; left: 12px; bottom: 10px; color: var(--muted); font-size: 11px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <h1 id="title"></h1>
+  <input id="search" type="search" placeholder="Search tables or columns…" aria-label="Search tables or columns">
+  <div id="groups" aria-label="Table groups"></div>
+  <button id="fit" title="Fit all visible tables (F)">Fit</button>
+  <button id="relayout" title="Discard dragged positions and lay out again">Auto-layout</button>
+  <button id="mermaid" title="Copy visible tables as a Mermaid erDiagram">Copy Mermaid</button>
+  <span class="meta" id="meta"></span>
+</div>
+<div id="stage"><div id="world"><svg id="edges"></svg></div></div>
+<aside id="panel" aria-live="polite" inert></aside>
+<div id="help">Drag background to pan · wheel to zoom · drag a header to move · click a table for details · click an FK column to jump · Esc clears</div>
+<script id="schema-data" type="application/json">__SCHEMA__</script>
+<script>
+(() => {
+  const schema = JSON.parse(document.getElementById('schema-data').textContent);
+  const CARD_W = 280, ROW_H = 22, HEAD_H = 35, COL_GAP = 110, ROW_GAP = 36;
+  const storeKey = `db-schema:${schema.database}:positions`;
+  const palette = ['#1f7a72', '#2b6cb0', '#b7791f', '#805ad5', '#c53030', '#2f855a', '#d53f8c', '#4a5568'];
+
+  const tables = new Map(schema.tables.map(t => [t.name, t]));
+  const edges = [];
+  for (const t of schema.tables) {
+    t.fks = t.constraints.filter(c => c.kind === 'f');
+    const pk = new Set((t.constraints.find(c => c.kind === 'p') || { columns: [] }).columns);
+    const fkCols = new Map();
+    for (const fk of t.fks) fk.columns.forEach((c, i) => fkCols.set(c, { table: fk.ref_table, column: fk.ref_columns[i], fk }));
+    const unique = new Set(), partial = new Map();
+    for (const c of t.constraints) if (c.kind === 'u' && c.columns.length === 1) unique.add(c.columns[0]);
+    for (const ix of t.indexes) {
+      if (!ix.unique || ix.primary || !ix.columns || ix.columns.length !== 1 || !ix.columns[0]) continue;
+      if (ix.predicate) partial.set(ix.columns[0], [...(partial.get(ix.columns[0]) || []), ix]);
+      else unique.add(ix.columns[0]);
+    }
+    t.meta = { pk, fkCols, unique, partial };
+    // Unconditional unique keys; an FK covering one of them allows at most one child per parent.
+    const keys = [[...pk], ...t.constraints.filter(c => c.kind === 'u').map(c => c.columns),
+      ...t.indexes.filter(ix => ix.unique && !ix.predicate && ix.columns && ix.columns.every(Boolean)).map(ix => ix.columns)];
+    for (const fk of t.fks) {
+      if (!tables.has(fk.ref_table)) continue;
+      const col = fk.columns[0];
+      const nullable = fk.columns.some(c => t.columns.find(x => x.name === c)?.nullable);
+      const oneToOne = keys.some(k => k.length && k.every(c => fk.columns.includes(c)));
+      edges.push({ from: t.name, to: fk.ref_table, fromCol: col, toCol: fk.ref_columns[0], nullable, oneToOne, fk });
+    }
+  }
+  const prefix = n => n.includes('_') ? n.slice(0, n.indexOf('_')) : n;
+  const isFramework = t => /^(auth|django)_/.test(t.name) || t.fks.some(f => /^(auth|django)_/.test(f.ref_table));
+  for (const t of schema.tables) t.group = isFramework(t) ? 'framework' : prefix(t.name);
+  const groups = [...new Set(schema.tables.map(t => t.group))].sort((a, b) => (a === 'framework') - (b === 'framework') || a.localeCompare(b));
+  const groupColor = Object.fromEntries(groups.map((g, i) => [g, g === 'framework' ? '#718096' : palette[i % palette.length]]));
+  const hiddenGroups = new Set(groups.includes('framework') && groups.length > 1 ? ['framework'] : []);
+
+  const world = document.getElementById('world'), svg = document.getElementById('edges'), stage = document.getElementById('stage');
+  const panel = document.getElementById('panel'), search = document.getElementById('search');
+  const view = { x: 40, y: 30, k: 1 };
+  // Null-prototype dict: a table named e.g. "constructor" must not look already positioned.
+  const dict = o => Object.assign(Object.create(null), o);
+  let positions = dict();
+  try { positions = dict(JSON.parse(localStorage.getItem(storeKey) || '{}')); } catch { positions = dict(); }
+  let selected = null, hotCol = null;
+  const cards = new Map();
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const shortType = ty => ty.replace('timestamp with time zone', 'timestamptz').replace('timestamp without time zone', 'timestamp')
+    .replace('character varying', 'varchar').replace('double precision', 'float8');
+  const visible = () => schema.tables.filter(t => !hiddenGroups.has(t.group));
+  const height = t => HEAD_H + t.columns.length * ROW_H;
+
+  function layout(force) {
+    const vis = visible(), names = new Set(vis.map(t => t.name)), rank = new Map(), visiting = new Set();
+    const rankOf = n => {
+      if (rank.has(n)) return rank.get(n);
+      if (visiting.has(n)) return 0;
+      visiting.add(n);
+      const parents = tables.get(n).fks.map(f => f.ref_table).filter(p => p !== n && names.has(p));
+      const r = parents.length ? 1 + Math.max(...parents.map(rankOf)) : 0;
+      visiting.delete(n); rank.set(n, r); return r;
+    };
+    vis.forEach(t => rankOf(t.name));
+    const cols = [];
+    for (const t of vis) (cols[rank.get(t.name)] ||= []).push(t);
+    const y = new Map();
+    const place = col => { let cy = 0; for (const t of col) { y.set(t.name, cy); cy += height(t) + ROW_GAP; } };
+    cols.forEach(c => { c.sort((a, b) => a.name.localeCompare(b.name)); place(c); });
+    for (let pass = 0; pass < 4; pass++) {
+      cols.forEach((col, i) => {
+        if (!i) return;
+        const bary = t => { const ps = t.fks.map(f => y.get(f.ref_table)).filter(v => v !== undefined); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : y.get(t.name); };
+        col.sort((a, b) => bary(a) - bary(b)); place(col);
+      });
+    }
+    const placed = force ? [] : vis.filter(t => positions[t.name]), fresh = [];
+    cols.forEach((col, i) => col.forEach(t => {
+      if (force || !positions[t.name]) { positions[t.name] = { x: i * (CARD_W + COL_GAP), y: y.get(t.name) }; fresh.push(t.name); }
+    }));
+    // Newly revealed tables go as one block below the tables already on the canvas.
+    if (placed.length && fresh.length) {
+      const bottom = Math.max(...placed.map(t => positions[t.name].y + height(t)));
+      const dy = bottom + 2 * ROW_GAP - Math.min(...fresh.map(n => positions[n].y));
+      fresh.forEach(n => { positions[n].y += dy; });
+    }
+  }
+
+  function renderCards() {
+    world.querySelectorAll('.card').forEach(c => c.remove());
+    cards.clear();
+    for (const t of visible()) {
+      const { pk, fkCols, unique, partial } = t.meta;
+      const el = document.createElement('div');
+      el.className = 'card'; el.dataset.table = t.name; el.style.setProperty('--group', groupColor[t.group]);
+      el.innerHTML = `<header title="${esc(t.comment || t.name)}">${esc(t.name)}<span class="count">${t.columns.length}</span></header>` +
+        t.columns.map(c => {
+          const b = [pk.has(c.name) && '<span class="badge pk" title="Primary key">PK</span>',
+            fkCols.has(c.name) && `<span class="badge fk" title="References ${esc(fkCols.get(c.name).table)}.${esc(fkCols.get(c.name).column)}">FK</span>`,
+            !pk.has(c.name) && unique.has(c.name) && '<span class="badge uq" title="Unique">UQ</span>',
+            partial.has(c.name) && `<span class="badge uq" title="Partial unique: ${esc(partial.get(c.name).map(i => i.name + ' WHERE ' + i.predicate).join('; '))}">U*</span>`]
+            .filter(Boolean).join('');
+          return `<div class="row${fkCols.has(c.name) ? ' fk' : ''}" data-col="${esc(c.name)}"><span class="badges">${b}</span>` +
+            `<span class="name" title="${esc(c.name)}">${esc(c.name)}</span><span class="type">${esc(shortType(c.type))}${c.nullable ? '<span class="null" title="nullable">?</span>' : ''}</span></div>`;
+        }).join('');
+      world.appendChild(el); cards.set(t.name, el);
+    }
+    placeCards();
+  }
+
+  function placeCards() { for (const [n, el] of cards) { const p = positions[n]; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; } }
+
+  function anchor(name, col) {
+    const t = tables.get(name), p = positions[name], i = Math.max(0, t.columns.findIndex(c => c.name === col));
+    return { x: p.x, y: p.y + HEAD_H + i * ROW_H + ROW_H / 2 };
+  }
+
+  function endMark(x, y, dir, kind, optional) {
+    const d = [];
+    const ox = x + dir * 10;
+    if (kind === 'many') d.push(`M${x} ${y - 6} L${ox} ${y} L${x} ${y + 6} M${x} ${y} L${ox} ${y}`);
+    else d.push(`M${x + dir * 6} ${y - 6} V${y + 6}`);
+    if (optional) return d.join(' ') + ` M${ox + dir * 9} ${y} m-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0`;
+    return d.join(' ') + ` M${ox + dir * 4} ${y - 6} V${y + 6}`;
+  }
+
+  function renderEdges() {
+    const vis = new Set(cards.keys());
+    let out = '';
+    edges.forEach((e, i) => {
+      if (!vis.has(e.from) || !vis.has(e.to)) return;
+      const a = anchor(e.from, e.fromCol), b = anchor(e.to, e.toCol);
+      let ax, bx, da, db;
+      if (e.from === e.to) { ax = a.x + CARD_W; bx = b.x + CARD_W; da = 1; db = 1; }
+      else if (a.x > b.x + CARD_W / 2) { ax = a.x; bx = b.x + CARD_W; da = -1; db = 1; }
+      else if (a.x + CARD_W / 2 < b.x) { ax = a.x + CARD_W; bx = b.x; da = 1; db = -1; }
+      else { ax = a.x; bx = b.x; da = -1; db = -1; }
+      const reach = Math.max(50, Math.abs(bx - ax) / 2);
+      const path = `M${ax} ${a.y} C${ax + da * reach} ${a.y} ${bx + db * reach} ${b.y} ${bx} ${b.y}`;
+      const marks = endMark(ax, a.y, da, e.oneToOne ? 'one' : 'many', true) + ' ' + endMark(bx, b.y, db, 'one', e.nullable);
+      const label = `${e.from}.${e.fromCol} → ${e.to}.${e.toCol}${e.oneToOne ? ' (1:1)' : ' (n:1)'}${e.nullable ? ', nullable' : ''}`;
+      out += `<g class="edge-group" data-i="${i}"><title>${esc(label)}</title><path class="edge-hit" d="${path}"/><path class="edge" d="${path} ${marks}"/></g>`;
+    });
+    svg.innerHTML = out;
+    applyHighlight();
+  }
+
+  function applyHighlight() {
+    const q = search.value.trim().toLowerCase();
+    const related = new Set(selected ? [selected] : []);
+    if (selected) edges.forEach(e => { if (e.from === selected) related.add(e.to); if (e.to === selected) related.add(e.from); });
+    for (const [n, el] of cards) {
+      const t = tables.get(n);
+      const match = q && (n.toLowerCase().includes(q) || t.columns.some(c => c.name.toLowerCase().includes(q)));
+      el.classList.toggle('selected', n === selected);
+      el.classList.toggle('match', !!match);
+      el.classList.toggle('dim', (selected && !related.has(n)) || (q && !match && !(selected && related.has(n))));
+      el.querySelectorAll('.row').forEach(r => r.classList.toggle('hot', !!hotCol && n === hotCol.table && r.dataset.col === hotCol.col));
+    }
+    svg.querySelectorAll('.edge-group').forEach(g => {
+      const e = edges[g.dataset.i];
+      const hot = selected && (e.from === selected || e.to === selected);
+      g.classList.toggle('hot', !!hot);
+      g.classList.toggle('dim', !!(selected && !hot) || !!(q && !selected));
+    });
+  }
+
+  function applyView() { world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`; }
+
+  function fit() {
+    const names = [...cards.keys()];
+    if (!names.length) return;
+    const xs = names.map(n => positions[n].x), ys = names.map(n => positions[n].y);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    const x1 = Math.max(...xs) + CARD_W, y1 = Math.max(...names.map(n => positions[n].y + height(tables.get(n))));
+    const w = stage.clientWidth - (panel.classList.contains('open') ? panel.clientWidth : 0), h = stage.clientHeight;
+    view.k = Math.min(1.2, Math.max(0.15, Math.min((w - 60) / (x1 - x0), (h - 60) / (y1 - y0))));
+    view.x = (w - (x1 - x0) * view.k) / 2 - x0 * view.k;
+    view.y = (h - (y1 - y0) * view.k) / 2 - y0 * view.k;
+    applyView();
+  }
+
+  function centerOn(name) {
+    const p = positions[name], t = tables.get(name);
+    const w = stage.clientWidth - (panel.classList.contains('open') ? panel.clientWidth : 0);
+    view.x = w / 2 - (p.x + CARD_W / 2) * view.k;
+    view.y = stage.clientHeight / 2 - (p.y + Math.min(height(t), 400) / 2) * view.k;
+    applyView();
+  }
+
+  function constraintLabel(c) { return { p: 'PRIMARY KEY', f: 'FOREIGN KEY', u: 'UNIQUE', c: 'CHECK', x: 'EXCLUDE' }[c.kind] || c.kind; }
+
+  function showPanel(name) {
+    const t = tables.get(name);
+    if (!t) { panel.classList.remove('open'); panel.inert = true; return; }
+    const out = edges.filter(e => e.from === name), inc = edges.filter(e => e.to === name);
+    const link = n => `<a href="#" data-go="${esc(n)}">${esc(n)}</a>`;
+    panel.innerHTML = `<button class="close" aria-label="Close details">×</button><h2>${esc(t.name)}</h2>` +
+      (t.comment ? `<p>${esc(t.comment)}</p>` : '') +
+      `<p class="null">Group: ${esc(t.group)}${hiddenGroups.has(t.group) ? ' (hidden)' : ''}</p>` +
+      `<h3>Columns</h3><table><thead><tr><th>Name</th><th>Type</th><th>Null</th><th>Default</th></tr></thead><tbody>` +
+      t.columns.map(c => `<tr><td><code>${esc(c.name)}</code></td><td><code>${esc(c.type)}</code></td><td>${c.nullable ? 'yes' : ''}</td><td><code>${esc(c.default || '')}</code></td></tr>`).join('') +
+      `</tbody></table>` +
+      `<h3>References (${out.length})</h3>` + (out.length ? `<ul>${out.map(e => `<li><code>${esc(e.fromCol)}</code> → ${link(e.to)}.<code>${esc(e.toCol)}</code> ${e.oneToOne ? '(1:1)' : '(n:1)'}</li>`).join('')}</ul>` : '<p class="null">None</p>') +
+      `<h3>Referenced by (${inc.length})</h3>` + (inc.length ? `<ul>${inc.map(e => `<li>${link(e.from)}.<code>${esc(e.fromCol)}</code> ${e.oneToOne ? '(1:1)' : '(1:n)'}</li>`).join('')}</ul>` : '<p class="null">None</p>') +
+      `<h3>Constraints</h3><ul>${t.constraints.map(c => `<li><strong>${constraintLabel(c)}</strong> <code>${esc(c.name)}</code><br><code>${esc(c.definition)}</code></li>`).join('')}</ul>` +
+      `<h3>Indexes</h3><ul>${t.indexes.map(i => `<li><code>${esc(i.name)}</code>${i.unique ? ' <strong>unique</strong>' : ''}${i.predicate ? ' <strong>partial</strong>' : ''}<br><code>${esc(i.definition)}</code></li>`).join('')}</ul>`;
+    panel.classList.add('open'); panel.inert = false;
+    panel.querySelector('.close').onclick = () => select(null);
+    panel.querySelectorAll('[data-go]').forEach(a => a.onclick = ev => { ev.preventDefault(); select(a.dataset.go, true); });
+  }
+
+  function ensureVisible(name) {
+    const el = cards.get(name);
+    if (!el) return;
+    const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const right = s.right - (panel.classList.contains('open') ? panel.clientWidth : 0);
+    if (r.left < s.left || r.right > right || r.top < s.top || r.top > s.bottom - 40) centerOn(name);
+  }
+
+  function select(name, center) {
+    if (name && hiddenGroups.has(tables.get(name)?.group)) { hiddenGroups.delete(tables.get(name).group); renderGroups(); rebuild(); }
+    selected = name; hotCol = null;
+    showPanel(name); applyHighlight();
+    if (name) center ? centerOn(name) : ensureVisible(name);
+  }
+
+  function save() { try { localStorage.setItem(storeKey, JSON.stringify(positions)); } catch { /* storage unavailable */ } }
+
+  function rebuild() { layout(false); renderCards(); renderEdges(); }
+
+  function renderGroups() {
+    const box = document.getElementById('groups');
+    box.innerHTML = groups.map(g => `<label><input type="checkbox" data-group="${esc(g)}" ${hiddenGroups.has(g) ? '' : 'checked'}>` +
+      `<span style="color:${groupColor[g]}">■</span>${esc(g)} (${schema.tables.filter(t => t.group === g).length})</label>`).join('');
+    box.querySelectorAll('input').forEach(i => i.onchange = () => {
+      i.checked ? hiddenGroups.delete(i.dataset.group) : hiddenGroups.add(i.dataset.group);
+      if (selected && hiddenGroups.has(tables.get(selected).group)) select(null);
+      rebuild();
+    });
+  }
+
+  function mermaid() {
+    const vis = new Set(cards.keys());
+    const ident = s => s.replace(/[^A-Za-z0-9_]/g, '_');
+    const lines = ['erDiagram'];
+    for (const n of vis) {
+      const t = tables.get(n), { pk, fkCols, unique } = t.meta;
+      lines.push(`    ${ident(n)} {`);
+      for (const c of t.columns) {
+        const keys = [pk.has(c.name) && 'PK', fkCols.has(c.name) && 'FK', !pk.has(c.name) && unique.has(c.name) && 'UK'].filter(Boolean).join(',');
+        lines.push(`        ${ident(shortType(c.type).replace(/\s+/g, '_'))} ${ident(c.name)}${keys ? ' ' + keys : ''}${c.nullable ? ' "nullable"' : ''}`);
+      }
+      lines.push('    }');
+    }
+    for (const e of edges) if (vis.has(e.from) && vis.has(e.to))
+      lines.push(`    ${ident(e.to)} ${e.nullable ? '|o' : '||'}--${e.oneToOne ? 'o|' : 'o{'} ${ident(e.from)} : "${e.fromCol}"`);
+    return lines.join('\n');
+  }
+
+  // Pan, zoom and drag.
+  let drag = null;
+  stage.addEventListener('pointerdown', ev => {
+    const header = ev.target.closest('.card header');
+    const row = ev.target.closest('.row');
+    const card = ev.target.closest('.card');
+    const edge = ev.target.closest('.edge-hit');
+    if (edge) {
+      drag = { kind: 'edge', i: +edge.parentNode.dataset.i };
+    } else if (header) {
+      const n = card.dataset.table;
+      drag = { kind: 'card', n, sx: ev.clientX, sy: ev.clientY, ox: positions[n].x, oy: positions[n].y, moved: false };
+    } else if (card) {
+      drag = { kind: 'click', n: card.dataset.table, col: row?.dataset.col };
+    } else {
+      drag = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, ox: view.x, oy: view.y, moved: false };
+      stage.classList.add('panning');
+    }
+    stage.setPointerCapture(ev.pointerId);
+  });
+  stage.addEventListener('pointermove', ev => {
+    if (!drag || drag.kind === 'click' || drag.kind === 'edge') return;
+    const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.kind === 'pan') { view.x = drag.ox + dx; view.y = drag.oy + dy; applyView(); }
+    else { positions[drag.n] = { x: drag.ox + dx / view.k, y: drag.oy + dy / view.k }; placeCards(); renderEdges(); }
+  });
+  stage.addEventListener('pointerup', () => {
+    if (!drag) return;
+    stage.classList.remove('panning');
+    if (drag.kind === 'card') { if (drag.moved) save(); else select(drag.n); }
+    else if (drag.kind === 'pan' && !drag.moved) select(null);
+    else if (drag.kind === 'edge') select(edges[drag.i].to, true);
+    else if (drag.kind === 'click') {
+      const ref = drag.col && tables.get(drag.n).meta.fkCols.get(drag.col);
+      if (ref && tables.has(ref.table)) { select(ref.table, true); hotCol = { table: ref.table, col: ref.column }; applyHighlight(); }
+      else select(drag.n);
+    }
+    drag = null;
+  });
+  stage.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    const r = stage.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    const k = Math.min(2.5, Math.max(0.1, view.k * Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015))));
+    view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k;
+    applyView();
+  }, { passive: false });
+
+  search.addEventListener('input', applyHighlight);
+  search.addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter') return;
+    const q = search.value.trim().toLowerCase();
+    const hit = schema.tables.find(t => t.name.toLowerCase().includes(q)) || schema.tables.find(t => t.columns.some(c => c.name.toLowerCase().includes(q)));
+    if (hit) select(hit.name, true);
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.target === search) { if (ev.key === 'Escape') { search.value = ''; applyHighlight(); search.blur(); } return; }
+    if (ev.key === 'Escape') select(null);
+    if (ev.key === 'f' || ev.key === 'F') fit();
+    if (ev.key === '/') { ev.preventDefault(); search.focus(); }
+  });
+  document.getElementById('fit').onclick = fit;
+  document.getElementById('relayout').onclick = () => { positions = dict(); save(); layout(true); placeCards(); renderEdges(); fit(); };
+  document.getElementById('mermaid').onclick = async ev => {
+    const text = mermaid();
+    try { await navigator.clipboard.writeText(text); ev.target.textContent = 'Copied'; }
+    catch { const w = window.open('', '_blank'); if (w) { w.document.body.innerHTML = `<pre>${esc(text)}</pre>`; } }
+    setTimeout(() => { ev.target.textContent = 'Copy Mermaid'; }, 1500);
+  };
+
+  document.title = schema.title || document.title;
+  document.getElementById('title').textContent = schema.title || schema.database;
+  document.getElementById('meta').textContent = `${schema.tables.length} tables · ${edges.length} foreign keys · ${new Date(schema.generated_at).toLocaleString()}`;
+  renderGroups(); rebuild(); fit();
+})();
+</script>
+</body>
+</html>

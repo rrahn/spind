@@ -1,3 +1,6 @@
 # Local environment configuration — never commit real secrets.
 .env
 .env.local
+
+# Generated artifacts (e.g. just db-schema)
+/build/
