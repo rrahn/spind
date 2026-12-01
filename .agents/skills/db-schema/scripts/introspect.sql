@@ -27,7 +27,12 @@ cons as (
             from unnest(con.conkey) with ordinality k(attnum, ord)
             join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum
         ),
-        'ref_table', case when con.contype = 'f' then con.confrelid::regclass::text end,
+        -- Raw relname matches the viewer's table keys; other schemas stay qualified.
+        'ref_table', case when con.contype = 'f' then (
+            select case when rn.nspname = 'public' then rc.relname else con.confrelid::regclass::text end
+            from pg_class rc join pg_namespace rn on rn.oid = rc.relnamespace
+            where rc.oid = con.confrelid
+        ) end,
         'ref_columns', case when con.contype = 'f' then (
             select json_agg(a.attname order by k.ord)
             from unnest(con.confkey) with ordinality k(attnum, ord)
