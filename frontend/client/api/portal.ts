@@ -14,13 +14,14 @@ export type Overview = {
     release: { open: boolean; school_year: string | null };
 };
 
-// 'signed-out' covers both no session (401) and an unverified email (403): either way the guardian must sign in again.
-export type OverviewResult = { kind: 'ok'; overview: Overview } | { kind: 'signed-out' } | { kind: 'unavailable' };
+// 'forbidden' (403): signed in, but not as a verified guardian (e.g. a staff session); sending it to sign-in would loop back here.
+export type OverviewResult = { kind: 'ok'; overview: Overview } | { kind: 'signed-out' } | { kind: 'forbidden' } | { kind: 'unavailable' };
 
 export async function getOverview(): Promise<OverviewResult> {
     try {
         const response = await fetch('/api/v1/overview', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-        if (response.status === 401 || response.status === 403) return { kind: 'signed-out' };
+        if (response.status === 401) return { kind: 'signed-out' };
+        if (response.status === 403) return { kind: 'forbidden' };
         if (!response.ok) return { kind: 'unavailable' };
         return { kind: 'ok', overview: await response.json() };
     } catch {

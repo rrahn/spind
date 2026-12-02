@@ -15,10 +15,12 @@ export default function AccountPage() {
     const [overview, setOverview] = useState<Overview>();
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
+    const [forbidden, setForbidden] = useState(false);
 
     useEffect(() => {
         getOverview().then(result => {
             if (result.kind === 'ok') setOverview(result.overview);
+            else if (result.kind === 'forbidden') setForbidden(true);
             else if (result.kind === 'signed-out') navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
             else setError('Deine Übersicht konnte nicht geladen werden. Bitte versuche es später erneut.');
         });
@@ -42,6 +44,10 @@ export default function AccountPage() {
         </header>
         <main className="pp-dashboard">
             {error && <p role="alert" className="pp-notice pp-notice-error">{error}</p>}
+            {forbidden && <section className="pp-notice">
+                <p>Mit diesem Konto ist das Elternportal nicht verfügbar. Bitte melde dich ab und mit deinem bestätigten Elternkonto an.</p>
+                <button type="button" className="pp-primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Wird abgemeldet …' : 'Abmelden'}</button>
+            </section>}
             {overview && <div className="pp-management-layout">
                 <ChildrenList items={overview.children} />
                 <BookingsPanel overview={overview} />

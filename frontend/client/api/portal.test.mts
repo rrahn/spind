@@ -6,11 +6,14 @@ function respondWith(status: number, body: unknown = {}) {
     globalThis.fetch = async () => new Response(JSON.stringify(body), { status });
 }
 
-test('a missing session or an unverified email both mean the guardian must sign in', async () => {
-    for (const status of [401, 403]) {
-        respondWith(status);
-        assert.deepEqual(await getOverview(), { kind: 'signed-out' });
-    }
+test('a missing session means the guardian must sign in', async () => {
+    respondWith(401);
+    assert.deepEqual(await getOverview(), { kind: 'signed-out' });
+});
+
+test('a session the portal rejects is forbidden, so the page can offer sign-out instead of looping via sign-in', async () => {
+    respondWith(403);
+    assert.deepEqual(await getOverview(), { kind: 'forbidden' });
 });
 
 test('server errors and network failures are reported as unavailable, not as signed out', async () => {
