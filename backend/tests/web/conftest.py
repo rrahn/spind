@@ -46,7 +46,6 @@ def inventory(db, guardian):
         school=school, label="2027/28",
         access_starts=date(2027, 8, 1), access_ends=date(2028, 8, 1),
         booking_opens=timezone.now() - timedelta(days=1),
-        booking_closes=timezone.now() + timedelta(days=1),
         booking_enabled=True, price_cents=2000,
     )
     floor = Floor.objects.create(school=school, label="Ground", level=0)

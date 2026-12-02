@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,7 +8,7 @@ from django.db import IntegrityError, transaction
 from django.test import Client
 from django.utils import timezone
 
-from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, Placement, Pupil, School, User
+from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, Placement, Pupil, School, SchoolYear, User
 
 pytestmark = pytest.mark.django_db
 
@@ -103,13 +103,36 @@ def test_staff_year_validation(client, inventory, guardian):
     payload = {
         "school_id": str(inventory["school"].pk), "label": "2028/29",
         "access_starts": "2028-08-01", "access_ends": "2029-08-01",
-        "booking_opens": now.isoformat(), "booking_closes": (now + timedelta(days=10)).isoformat(),
+        "booking_opens": now.isoformat(),
         "price_cents": 2200,
     }
     assert post(client, "/api/school-years", payload).status_code == 200
     assert post(client, "/api/school-years", {**payload, "label": "overlap"}).status_code == 409
     assert post(client, "/api/school-years", {**payload, "access_ends": "2028-07-01"}).status_code == 422
     assert post(client, "/api/school-years", {**payload, "booking_opens": "2028-01-01T10:00:00"}).status_code == 422
+
+
+def test_only_one_released_year_per_school(client, inventory, guardian):
+    guardian.is_staff = True
+    guardian.save()
+    next_year = SchoolYear.objects.create(
+        school=inventory["school"], label="2028/29", access_starts=date(2028, 8, 1), access_ends=date(2029, 8, 1),
+        booking_opens=timezone.now(), price_cents=2000,
+    )
+
+    def window(year, enabled):
+        path = f"/api/school-years/{year.pk}/booking-window"
+        return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
+
+    assert window(next_year, True).status_code == 409
+    assert post(client, "/api/school-years", {
+        "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
+        "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
+    }).status_code == 409
+    assert window(inventory["year"], False).status_code == 200
+    assert window(next_year, True).status_code == 200
+    with pytest.raises(IntegrityError), transaction.atomic():
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=True)
 
 
 def test_hold_shape_duration_retry_and_release(client, inventory):
@@ -150,10 +173,10 @@ def test_ownership_closed_window_and_serviceability(client, inventory, other_gua
     year.save()
     assert hold(client, inventory).status_code == 409
     year.booking_enabled = True
-    year.booking_closes = timezone.now() - timedelta(seconds=1)
+    year.booking_opens = timezone.now() + timedelta(days=1)
     year.save()
     assert hold(client, inventory).status_code == 409
-    year.booking_closes = timezone.now() + timedelta(days=1)
+    year.booking_opens = timezone.now() - timedelta(days=1)
     year.save()
     Locker.objects.filter(pk=inventory["locker"].pk).update(serviceable=False)
     assert hold(client, inventory).status_code == 409
