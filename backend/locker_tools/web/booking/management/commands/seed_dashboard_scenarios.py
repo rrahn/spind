@@ -50,7 +50,7 @@ class Command(BaseCommand):
 
         def year(start, enabled, opens):
             result, _ = SchoolYear.objects.update_or_create(school=school, label=label(start), defaults={
-                "access_starts": date(start, 8, 1), "access_ends": date(start + 1, 7, 31),
+                "access_starts": date(start, 8, 1), "access_ends": date(start + 1, 8, 1),
                 "booking_opens": opens, "booking_enabled": enabled, "price_cents": 2000,
             })
             return result
