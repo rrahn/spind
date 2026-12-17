@@ -1,5 +1,5 @@
 import React from 'react';
-import '../ParentPortalPrototype.css';
+import './Portal.css';
 import { Brand, LockerIllustration } from '../../components/ParentBrand';
 
 export default function AuthLayout({ eyebrow, title, intro, children }: { eyebrow: string; title: string; intro: React.ReactNode; children: React.ReactNode }) {
