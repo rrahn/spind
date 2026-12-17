@@ -22,8 +22,8 @@
 /* Current booking card: locker beside details at every width, no prototype action column. */
 .pp-dash-booking { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid #dce3d7; border-radius: 16px; background: #fffefa; }
 .pp-dash-booking .pp-small-locker { width: 100%; aspect-ratio: 2 / 3; align-self: start; padding: 10px 4px; border-width: 4px; }
-.pp-dash-booking .pp-small-locker strong { font-size: 17px; }
-.pp-dash-booking .pp-locker-handle { right: 5px; top: auto; bottom: 6px; }
+.pp-dash-booking .pp-small-locker strong { font-size: 17px; transform: translateY(15px); }
+.pp-dash-booking .pp-locker-handle { right: 5px; }
 .pp-dash-booking-info { min-width: 0; }
 .pp-dash-booking-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .pp-dash-booking-head .pp-booking-child-name { font-size: 20px; margin: 0; }
