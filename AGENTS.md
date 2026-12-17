@@ -23,3 +23,7 @@ Issues and specs for this repo live in GitHub Issues (`rrahn/spind`); use the `g
 ### Domain docs
 
 This is a single-context repo: use a root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
+
+### DB schema
+
+Database layout, table relations or a migration's schema effect: `just db-schema` renders an interactive diagram. See `.agents/skills/db-schema/SKILL.md`.

@@ -102,6 +102,35 @@ test-db-seed: test-db-up
     cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web migrate --noinput
     cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web seed_auth_scenarios
 
+# Interactive DB schema diagram -> build/db-schema.html (source: branch = this checkout's migrations, live = running stack).
+db-schema source="branch":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scripts=.agents/skills/db-schema/scripts
+    psql_json='psql -XAtq -v ON_ERROR_STOP=1'
+    case "{{source}}" in
+      branch)
+        # Per-run container on a free host port, so parallel runs (other worktrees) never collide.
+        name="spind-schema-db-$$"
+        trap 'docker stop "$name" >/dev/null 2>&1 || true' EXIT
+        docker run -d --rm --name "$name" --tmpfs /var/lib/postgresql/data \
+            -e POSTGRES_USER=locker -e POSTGRES_PASSWORD=test-only -e POSTGRES_DB=lockerdb \
+            -p 127.0.0.1::5432 postgres:17-alpine >/dev/null
+        port=$(docker port "$name" 5432/tcp | head -n1 | sed 's/.*://')
+        until docker exec "$name" pg_isready -h 127.0.0.1 -U locker -d lockerdb >/dev/null 2>&1; do sleep 0.5; done
+        (cd {{backend_dir}} && env POSTGRES_HOST=127.0.0.1 POSTGRES_PORT="$port" POSTGRES_USER=locker POSTGRES_DB=lockerdb POSTGRES_PASSWORD=test-only {{test_db_django}} uv run locker-web migrate --noinput >/dev/null)
+        json=$(docker exec -i "$name" $psql_json -U locker -d lockerdb < "$scripts/introspect.sql")
+        title="spind schema ($(git rev-parse --abbrev-ref HEAD))" ;;
+      live)
+        json=$(docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T postgres \
+            sh -c "$psql_json -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\"" < "$scripts/introspect.sql")
+        title="spind schema (live stack)" ;;
+      *) echo "usage: just db-schema [branch|live]" >&2; exit 2 ;;
+    esac
+    python3 "$scripts/render.py" --title "$title" --out build/db-schema.html <<< "$json"
+    echo "file://$PWD/build/db-schema.html"
+    if [[ "$(uname)" == Darwin ]]; then open build/db-schema.html; fi
+
 api-test:
     just test-pg
 
