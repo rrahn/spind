@@ -154,7 +154,7 @@ A guardian adding a child is not verified school enrolment.
 - Hold: active / consumed / released / expired.
 - Payment: created / pending / succeeded / failed / unknown.
 - Refund: requested / pending / succeeded / failed / unknown.
-- Booking: awaiting payment / confirmed / cancelled / ended.
+- Booking: confirmed / cancelled / revoked; no awaiting-payment state, past is derived from the school year ([ADR 0004](../adr/0004-booking-states-and-sumup-payment.md)).
 - Access fulfillment: pending / provisioning / ready / failed / unknown.
 - Support: open / assigned / resolved.
 

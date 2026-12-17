@@ -35,7 +35,8 @@ _Avoid_: Booking (a hold does not grant paid use)
 
 **Booking**:
 A pupil's entitlement to use a particular locker during a specific school year.
-Renewal creates a separate booking for the next school year.
+It exists only once payment has succeeded; renewal creates a separate booking for
+the next school year.
 _Avoid_: Payment, hold
 
 **School year**:
@@ -64,4 +65,5 @@ _Avoid_: Compartment (a slot is annual; a compartment is physical)
 
 **Booking window**:
 The period during which eligible guardians may make bookings for a school year.
+Only one school year per school is released for booking at a time.
 _Avoid_: School year (access dates and booking dates are different)
