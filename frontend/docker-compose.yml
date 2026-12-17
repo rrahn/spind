@@ -15,6 +15,7 @@ services:
       EMAIL_HOST: mailpit
       EMAIL_PORT: 1025
       LOCKER_FRONTEND_URL: http://localhost:${APP_PORT:-3000}
+      GUARDIAN_SCHOOL_SLUG: ${GUARDIAN_SCHOOL_SLUG:-}
     depends_on:
       postgres:
         condition: service_healthy

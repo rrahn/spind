@@ -20,7 +20,7 @@ anonymise or remove records in the appropriate order.
 |---|---|---|
 | User | Guardian/staff identity; Django password hash; allauth email verification and sessions | Email, including case-insensitive comparison |
 | School | Inventory/placement boundary; not the contracting operator | Slug |
-| SchoolYear | School, named rental period, access dates, booking window, booking switch and price in cents | School + label |
+| SchoolYear | School, named rental period, access dates, booking start, booking switch and price in cents | School + label |
 | Floor | School, level, display name, optional local image path | School + level |
 | Classroom | Floor and room label | Floor + label |
 | ClassGroup | School year, named class and classroom | School year + class label |
@@ -83,6 +83,7 @@ OpenAPI: `http://localhost:8000/api/openapi.json`; interactive docs:
 | Staff | `PATCH /api/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | Create/list own pupils; create/list their school-year placements |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
+| Verified guardian | `GET /api/overview`: own children, current and past bookings, and the booking release of the guardian school |
 
 Exact payloads and response schemas are in OpenAPI. Staff creates return the new
 UUID. Collection reads for pupils, holds, bookings and support return
@@ -157,8 +158,22 @@ delegation and independently audited agent permissions are not implemented.
 Email verification proves control of a mailbox, not guardianship.
 
 Parent-facing React routes: `/registrieren` (signup), `/registrieren/bestaetigen`
-(code entry and resend), `/anmelden` (sign in) and `/konto` (signed-in landing
-with sign-out; redirects to `/anmelden` without a session). Password-reset
+(code entry and resend), `/anmelden` (sign in) and `/konto` (signed-in overview in
+design B: own children, current and past bookings, and whether management has
+released a school year for booking; the header account menu holds page links and
+Abmelden; redirects to `/anmelden` without a session). A child can be booked for
+the released year only with a placement in that year and no active booking.
+The released year is the guardian school's year with `booking_enabled` whose
+`booking_opens` has passed. There is no booking deadline: a released year stays
+bookable (overview and holds) until staff withdraw it via the booking-window switch.
+At most one year per school is released at a time: the database enforces it and
+the booking-window switch answers 409 while another year of the school is enabled.
+The overview shows one school year as current: the released year, otherwise the
+running one. Releasing a new year therefore moves the previous year's bookings to
+the history (display only; codes stay valid until the access term ends, see ADR
+0004), and the booking cards and offers always refer to the same year. Only paid
+(confirmed) bookings are shown; pending rows are hidden until #69 removes them. Guardians book for one school until multi-tenancy:
+`GUARDIAN_SCHOOL_SLUG`, or the only school when unset. Password-reset
 screens are not implemented yet; reset emails still point at unimplemented
 frontend paths. Development email is captured in Mailpit at
 `http://localhost:8025`; it is not sent to actual families.
@@ -192,7 +207,8 @@ just migrate
 just test            # Existing Python tests plus real PostgreSQL API/concurrency tests
 just test-pg         # Only PostgreSQL-backed web tests
 just test-db         # Web tests on a fresh throwaway PostgreSQL (tmpfs, port 55432); args go to pytest
-just test-db-seed    # Keep a throwaway DB running with synthetic verified/unverified parents
+just test-db-seed    # Keep a throwaway DB running with synthetic parents and the demo family
+just seed            # Seed synthetic parents, a demo school with a released year and a demo family into the running stack
 just test-db-down    # Discard the throwaway DB
 just test-tools      # Existing 43 importer/assignment tests, no database required
 just down            # Stops services; keeps database volumes
@@ -200,8 +216,10 @@ just down            # Stops services; keeps database volumes
 
 The backend image includes tests and dev dependencies for local validation.
 Re-run `just up` after changing Python code: this initial image does not bind-mount
-the host package/virtualenv. No synthetic inventory is seeded automatically.
-Create staff-managed reference data through the Python API before adding pupils.
+the host package/virtualenv. No synthetic inventory is seeded automatically. `just seed` adds a demo school
+with two history years and a released current year; for
+`verified-parent@example.invalid` Mila is booked for the released year and Jonas can still book; otherwise create staff-managed reference data
+through the Python API before adding pupils.
 
 For host-side targeted tests, prefer `just test-db tests/web/test_accounts.py -k signup`:
 it needs only Docker and uv, not the compose stack. `just test-db-seed` stores

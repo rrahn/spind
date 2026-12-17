@@ -1,0 +1,33 @@
+/* Signed-in guardian overview: header account menu on top of design B. */
+.pp-account-menu { position: relative; }
+.pp-account-menu summary { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; padding: 6px 14px 6px 6px; border: 1px solid #dce3d7; border-radius: 999px; background: #edf2e9; color: var(--pp-navy); font-size: 13px; font-weight: 600; }
+.pp-account-menu summary::-webkit-details-marker { display: none; }
+.pp-account-menu summary:hover { background: #e3ebdd; }
+.pp-account-menu .pp-avatar { width: 32px; height: 32px; font-size: 13px; }
+.pp-account-menu[open] summary svg { transform: rotate(180deg); }
+.pp-account-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-account-dropdown { position: absolute; right: 0; top: calc(100% + 8px); min-width: 240px; padding: 6px; border: 1px solid #ccd9d2; border-radius: 12px; background: #fffefa; box-shadow: 0 8px 24px #17364a18; z-index: 10; }
+.pp-account-identity { display: grid; gap: 2px; padding: 10px 10px 12px; border-bottom: 1px solid #e5e8df; margin-bottom: 4px; }
+.pp-account-identity strong { font-size: 13px; }
+.pp-account-identity span { font-size: 12px; color: var(--pp-muted); overflow-wrap: anywhere; }
+.pp-account-links { display: grid; padding-bottom: 4px; border-bottom: 1px solid #e5e8df; margin-bottom: 4px; }
+.pp-account-dropdown a, .pp-account-dropdown button { display: block; width: 100%; text-align: left; padding: 11px 10px; border: 0; border-radius: 6px; background: none; color: var(--pp-navy); font-size: 13px; text-decoration: none; }
+.pp-account-dropdown a:hover, .pp-account-dropdown button:hover { background: #edf3ed; }
+.pp-account-dropdown a[aria-current="page"] { font-weight: 650; color: var(--pp-teal); }
+.pp-account-dropdown a:focus-visible { outline: 3px solid #c38b31; outline-offset: 2px; }
+.pp-profile-meta { font-size: 12px; }
+.pp-history-empty { padding: 14px 0; font-size: 13px; }
+@media (max-width: 700px) { .pp-account-name { display: none; } .pp-account-menu summary { padding-right: 10px; } }
+
+/* Current booking card: locker beside details at every width, no prototype action column. */
+.pp-dash-booking { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid #dce3d7; border-radius: 16px; background: #fffefa; }
+.pp-dash-booking .pp-small-locker { width: 100%; aspect-ratio: 2 / 3; align-self: start; padding: 10px 4px; border-width: 4px; }
+.pp-dash-booking .pp-small-locker strong { font-size: 17px; }
+.pp-dash-booking .pp-locker-handle { right: 5px; }
+.pp-dash-booking-info { min-width: 0; }
+.pp-dash-booking-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.pp-dash-booking-head .pp-booking-child-name { font-size: 20px; margin: 0; }
+.pp-dash-booking-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 18px; margin: 12px 0 0; }
+.pp-dash-booking-meta dt { color: var(--pp-muted); font-size: 11px; margin-bottom: 3px; }
+.pp-dash-booking-meta dd { margin: 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+@media (max-width: 400px) { .pp-dash-booking { grid-template-columns: 60px minmax(0, 1fr); gap: 12px; padding: 12px; } .pp-dash-booking .pp-small-locker strong { font-size: 14px; } }

@@ -14,6 +14,7 @@ from .booking.models import (
     Booking, ClassGroup, Classroom, Floor, Hold, Locker, LockerUnit,
     Placement, Pupil, School, SchoolYear, SupportTicket,
 )
+from .booking.overview import guardian_overview
 from .booking.services import acquire_hold, database_now, release_hold, verified_guardian
 
 api = NinjaAPI(title="School locker Python API", version="1.0.0", auth=django_auth)
@@ -30,7 +31,6 @@ class YearIn(Schema):
     access_starts: date
     access_ends: date
     booking_opens: datetime
-    booking_closes: datetime
     booking_enabled: bool = False
     price_cents: int = Field(ge=0)
     currency: str = Field(default="EUR", pattern="^EUR$")
@@ -145,7 +145,7 @@ class SchoolOut(ModelSchema):
 class YearOut(ModelSchema):
     class Meta:
         model = SchoolYear
-        fields = ["id", "school", "label", "access_starts", "access_ends", "booking_opens", "booking_closes", "booking_enabled", "price_cents", "currency"]
+        fields = ["id", "school", "label", "access_starts", "access_ends", "booking_opens", "booking_enabled", "price_cents", "currency"]
 
 
 class FloorOut(ModelSchema):
@@ -241,10 +241,8 @@ def add_year(request, payload: YearIn):
     staff(request)
     if payload.access_ends <= payload.access_starts:
         raise HttpError(422, "Access end must follow access start.")
-    if timezone.is_naive(payload.booking_opens) or timezone.is_naive(payload.booking_closes):
+    if timezone.is_naive(payload.booking_opens):
         raise HttpError(422, "Booking timestamps must include a timezone.")
-    if payload.booking_closes <= payload.booking_opens:
-        raise HttpError(422, "Booking close must follow booking open.")
     with transaction.atomic():
         get_object_or_404(School.objects.select_for_update(), pk=payload.school_id)
         if SchoolYear.objects.filter(
@@ -263,6 +261,11 @@ def booking_window(request, year_id: UUID, payload: WindowIn):
     staff(request)
     with transaction.atomic():
         year = get_object_or_404(SchoolYear.objects.select_for_update(), pk=year_id)
+        get_object_or_404(School.objects.select_for_update(), pk=year.school_id)
+        if payload.enabled and SchoolYear.objects.filter(
+            school_id=year.school_id, booking_enabled=True,
+        ).exclude(pk=year.pk).exists():
+            raise HttpError(409, "Another school year of this school is already released for booking.")
         year.booking_enabled = payload.enabled
         year.save(update_fields=["booking_enabled"])
     return year
@@ -394,6 +397,50 @@ def remove_hold(request, hold_id: UUID):
 def bookings(request):
     verified_guardian(request)
     return Booking.objects.filter(placement__pupil__guardian=request.user).select_related("slot").order_by("-created_at")
+
+
+class GuardianOut(Schema):
+    first_name: str
+    last_name: str
+    email: str
+
+
+class ChildOut(IdOut):
+    first_name: str
+    last_name: str
+    class_label: str | None
+    classroom: str | None
+    can_book: bool
+
+
+class OverviewBookingOut(IdOut):
+    pupil_id: UUID
+    child_name: str
+    locker: str
+    location: str
+    classroom: str
+    school_year: str
+    status: str
+    booked_at: datetime
+
+
+class ReleaseOut(Schema):
+    open: bool
+    school_year: str | None
+
+
+class OverviewOut(Schema):
+    guardian: GuardianOut
+    children: list[ChildOut]
+    current_bookings: list[OverviewBookingOut]
+    past_bookings: list[OverviewBookingOut]
+    release: ReleaseOut
+
+
+@api.get("/overview", response=OverviewOut)
+def overview(request):
+    verified_guardian(request)
+    return guardian_overview(request.user)
 
 
 @api.post("/support-tickets", response=TicketOut)

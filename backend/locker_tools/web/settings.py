@@ -84,6 +84,8 @@ ACCOUNT_UNIQUE_EMAIL = True
 HEADLESS_ONLY = True
 HEADLESS_CLIENTS = ("browser",)
 FRONTEND_URL = os.environ.get("LOCKER_FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# The single school guardians book for until multi-tenancy (#35); empty means "the only school".
+GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL + "/accounts/confirm-email/{key}",
     "account_reset_password": FRONTEND_URL + "/passwort-vergessen",

@@ -26,7 +26,7 @@ def acquire_hold(user, placement_id, locker_id):
     placement = Placement.objects.select_for_update().get(pk=placement.pk)
     locker = get_object_or_404(Locker.objects.select_for_update().select_related("unit__floor"), pk=locker_id)
     now = database_now()
-    if not year.booking_enabled or not year.booking_opens <= now < year.booking_closes:
+    if not year.booking_enabled or year.booking_opens > now:
         raise HttpError(409, "Booking is closed for this school year.")
     if locker.unit.floor.school_id != year.school_id or placement.pupil.school_id != year.school_id:
         raise HttpError(422, "Pupil, locker and school year must belong to the same school.")
