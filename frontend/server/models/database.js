@@ -1,7 +1,6 @@
 const waitPort = require('wait-port');
 const fs = require('fs');
 const mysql = require('mysql2/promise');
-const { RasSimulatorStore } = require('../rasSimulator');
 
 const {
     MYSQL_HOST: HOST,
@@ -102,12 +101,6 @@ async function init() {
 
 async function teardown() {
     await pool.end();
-}
-
-async function createRasSimulator(key) {
-    const store = new RasSimulatorStore(pool, key);
-    await store.init();
-    return store;
 }
 
 async function getFloorMaps() {
@@ -373,7 +366,6 @@ async function releaseLockers() {
 
 module.exports = {
     init,
-    createRasSimulator,
     teardown,
     getFloorMaps,
     getLockerUnits,

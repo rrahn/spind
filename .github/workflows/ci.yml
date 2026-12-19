@@ -66,7 +66,5 @@ jobs:
         run: yarn test:server
       - name: Run auth client tests
         run: yarn test:client
-      - name: Run simulator tests
-        run: yarn test:ras
       - name: Build frontend
         run: yarn build

@@ -238,7 +238,7 @@ credentials.
   recovery and a paid booking confirmation service. There is no create-booking
   endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
-  management and connection to the existing Express RAS simulator.
+  management and connection to the Django RAS simulator.
 - Staff support workflow, WhatsApp delivery, access revocation and retention.
 - Production hosting/DSGVO approval, AVV, TLS/proxy settings, SMTP delivery,
   least-privilege runtime database roles, encrypted disks/backups and restore
