@@ -2,9 +2,7 @@ const express = require('express');
 const http = require('http');
 const db = require('./models/database.js');
 const { Server } = require("socket.io");
-const { configuration, simulatorRouter } = require('./rasSimulator');
 const { mountDjangoProxy } = require('./djangoProxy');
-const simulatorConfig = configuration();
 
 // Middleware functions
 const getFloorMaps = require('./routes/getFloorMaps.js');
@@ -138,12 +136,7 @@ setInterval(async () => {
 }, 60000); // Runs every minute
 
 // Start the server
-db.init().then(async () => {
-  if (simulatorConfig) {
-    const store = await db.createRasSimulator(simulatorConfig.key);
-    app.use('/api/ras-simulator', simulatorRouter(store, simulatorConfig.token));
-  }
-
+db.init().then(() => {
   server.listen(port, () => {
     console.log('######################');
     console.log('App listening on port: ' + port);

@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.headless",
     "locker_tools.web.booking",
+    "locker_tools.web.ras_simulator",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -86,6 +87,10 @@ HEADLESS_CLIENTS = ("browser",)
 FRONTEND_URL = os.environ.get("LOCKER_FRONTEND_URL", "http://localhost:3000").rstrip("/")
 # The single school guardians book for until multi-tenancy (#35); empty means "the only school".
 GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
+# Development-only RAS simulator; validated on startup when enabled (docs/ras-simulator.md).
+RAS_SIMULATOR_ENABLED = os.environ.get("RAS_SIMULATOR_ENABLED", "false") == "true"
+RAS_SIMULATOR_TOKEN = os.environ.get("RAS_SIMULATOR_TOKEN", "")
+RAS_SIMULATOR_KEY = os.environ.get("RAS_SIMULATOR_KEY", "")
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL + "/accounts/confirm-email/{key}",
     "account_reset_password": FRONTEND_URL + "/passwort-vergessen",
