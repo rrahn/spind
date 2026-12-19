@@ -134,6 +134,8 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "X-CSRFToken": csrf,
+                # Browsers send Origin; Django rejects it unless it matches the forwarded Host.
+                "Origin": EDGE_URL,
             },
             data=payload,
         )
