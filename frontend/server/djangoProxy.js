@@ -3,7 +3,7 @@ const http = require('http');
 // Same-origin bridge to Django: the browser only talks to this server, so session
 // and CSRF cookies stay first-party and no CORS is needed. The Host header is kept
 // so Django's CSRF origin check sees the browser-facing origin.
-// `/api/v1/*` maps to Django's `/api/*` because legacy Express routes own `/api/*`.
+// `/api/v1/*` maps to Django's `/api/*`.
 function djangoProxy(target) {
     const upstream = new URL(target);
     return (req, res) => {

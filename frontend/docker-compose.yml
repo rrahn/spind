@@ -61,8 +61,6 @@ services:
       - locker-app-node-modules:/app/node_modules
       - locker-app-yarn-cache:/root/.yarn
     depends_on:
-      mysql:
-        condition: service_healthy
       backend:
         condition: service_healthy
     healthcheck:
@@ -73,28 +71,9 @@ services:
       retries: 60
     environment:
       YARN_INSTALL_STATE_PATH: /app/node_modules/.yarn-install-state.gz
-      MYSQL_HOST: mysql
       DJANGO_URL: http://backend:8000
-      MYSQL_USER: root
-      MYSQL_PASSWORD: secret
-      MYSQL_DB: lockerDB
-
-  mysql:
-    image: mysql:8.0
-    volumes:
-      - locker-mysql-data:/var/lib/mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: secret
-      MYSQL_DATABASE: lockerDB
-    healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql --host=127.0.0.1 --user=root --database=$$MYSQL_DATABASE --execute='SELECT 1'"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 20s
 
 volumes:
   locker-postgres-data:
-  locker-mysql-data:
   locker-app-node-modules:
   locker-app-yarn-cache:

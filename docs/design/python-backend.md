@@ -129,7 +129,7 @@ Release through `POST /api/holds/{id}/release` with an empty object.
 Use allauth's headless **browser** interface under `/_allauth/browser/v1/`. The
 React app reaches it **same-origin** through the Express proxy on port 3000
 ([`djangoProxy.js`](../../frontend/server/djangoProxy.js)); the Django domain API
-is proxied as `/api/v1/*` → Django `/api/*` because legacy Express owns `/api/*`.
+is proxied as `/api/v1/*` → Django `/api/*`.
 See [ADR 0002](../adr/0002-parent-account-security.md) for the security baseline.
 
 1. `GET config` sets a CSRF cookie.
@@ -186,11 +186,10 @@ From the workspace or repository root:
 just up
 ```
 
-This preserves the existing React/Express/MySQL services on port 3000 and adds
-Python on 8000, private PostgreSQL, and the local email inbox on 8025. Dependencies
-are installed in the Python image; initial migrations run before the development
-server starts. PostgreSQL has a separate persistent volume. No MySQL data is
-copied, deleted or interpreted as PostgreSQL inventory.
+This serves the React/Express app on port 3000, Python on 8000, private
+PostgreSQL, and the local email inbox on 8025. Dependencies are installed in the
+Python image; initial migrations run before the development server starts.
+PostgreSQL has a persistent volume.
 
 `just env` creates missing local configuration and generates a development Django
 secret without replacing existing secrets; it does not print values. Keep the
@@ -231,9 +230,9 @@ credentials.
 
 ## Explicitly not finished
 
-- React persistence and a migration/import bridge from legacy MySQL inventory.
-  Legacy form data still stays in React context and legacy reservations still
-  use their old 15-minute logic. The new 30-minute API is not wired into that UI.
+- A guardian booking UI. The legacy React/Express/MySQL booking form was removed
+  (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
+  no screen yet, and no legacy MySQL data is imported.
 - SumUp checkout/webhooks, price snapshots at checkout, refunds, late-payment
   recovery and a paid booking confirmation service. There is no create-booking
   endpoint and no client-supplied `paid` flag. New booking rows default to pending.
