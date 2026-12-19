@@ -44,10 +44,11 @@ requests Caddy forwards. The public backend surface is limited to
 `/api/*` and `/_allauth/browser/v1/*`; Django admin and
 its non-headless account URLs are not routed to Django from the browser.
 The edge smoke test ([`smoke_test.py`](../../frontend/caddy/smoke_test.py))
-holds the approved published ports, Caddy upstreams, and Django prefixes. It
-enumerates every Django URL pattern and fails if an approved route is not
-reachable through Caddy or an unapproved one is, so widening the surface
-requires an explicit change to those lists.
+holds the approved published ports and Caddy upstreams. It discovers probe
+paths from the public and internal URL groups declared in
+[Django's URL config](../../backend/locker_tools/web/urls.py) and checks Caddy
+against that declaration. Public means reachable through Caddy; Django still
+enforces authentication and authorization.
 
 Caddy preserves the browser's `Host` for Django and supplies forwarding
 metadata. Caddy is the trusted edge; Django and Webpack Dev Server are not
