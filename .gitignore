@@ -4,3 +4,4 @@
 
 # Generated artifacts (e.g. just db-schema)
 /build/
+/frontend/test-results/

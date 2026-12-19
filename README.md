@@ -50,4 +50,21 @@ Webpack and Caddy cannot connect directly to PostgreSQL or Mailpit's SMTP listen
 that Webpack cannot connect directly to Django, and that Django and the host
 can still use Mailpit. The development inbox UI is intentionally not isolated
 from containers by IP; it holds disposable local/CI test email only.
-Browser signup tests are not yet automated.
+CI also runs Chromium through Caddy to submit the real guardian signup form,
+retrieve the verification code from Mailpit, and confirm that the account
+loads after verification and after signing in from a fresh browser session.
+
+To run this browser test locally, install Node 22 and enable Corepack, then run
+from the repository root:
+
+```sh
+cd frontend
+yarn install --immutable
+yarn playwright install chromium  # Add --with-deps on Linux if needed.
+cd ..
+just smoke-browser
+```
+
+The recipe uses localhost ports 3100 (Caddy) and 8125 (Mailpit), which must be
+free. It stops its own Compose project and removes its test volumes on exit,
+including on test failure. It does not use the regular development database.
