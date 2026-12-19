@@ -6,7 +6,7 @@
   "scripts": {
     "prettify": "prettier -l --write \"**/*.js\"",
     "test": "jest",
-    "test:server": "node --test server/tests/djangoProxy.test.cjs",
+    "test:server": "python3 caddy/smoke_test.py",
     "test:client": "node --test client/api/*.test.mts",
     "dev": "yarn run storybook & yarn run server-dev",
     "build": "webpack --mode production",

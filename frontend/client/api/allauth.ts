@@ -1,4 +1,4 @@
-// Thin client for django-allauth's headless "browser" API, reached same-origin via the Express proxy.
+// Thin client for django-allauth's headless "browser" API, reached same-origin via the Caddy edge.
 // Auth state lives in an HttpOnly session cookie; nothing sensitive is stored in JS-accessible storage.
 
 const BASE = '/_allauth/browser/v1';
