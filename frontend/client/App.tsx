@@ -1,47 +1,15 @@
 import React, { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { RouterProvider, createBrowserRouter } from 'react-router-dom';
+import { Navigate, RouterProvider, createBrowserRouter } from 'react-router-dom';
 
-import LockerOrderForm from './components/LockerOrderForm';
 import ErrorPage from './components/ErrorPage';
-import FormPage from './pages/FormPage';
-import FormPageContact from './pages/FormPageContact';
-import FormPageLocker from './pages/FormPageLocker';
-import FormPagePayment from './pages/FormPagePayment';
-import FormPageSummary from './pages/FormPageSummary';
 import RegisterPage from './pages/parent/RegisterPage';
 import VerifyEmailPage from './pages/parent/VerifyEmailPage';
 import AccountPage from './pages/parent/AccountPage';
 import LoginPage from './pages/parent/LoginPage';
 
 const router = createBrowserRouter([  // This is the router configuration
-  {
-    path: "/",
-    element: <FormPage />,
-    errorElement: <ErrorPage />,
-    children: [
-      {
-        path: "buchen",
-        element: <LockerOrderForm handleSubmit={() => console.log("Got some user data!")} />,
-      },
-      {
-        path: "contact",
-        element: <FormPageContact />,
-      },
-      {
-        path: "locker",
-        element: <FormPageLocker />,
-      },
-      {
-        path: "summary",
-        element: <FormPageSummary />,
-      },
-      {
-        path: "payment",
-        element: <FormPagePayment />,
-      }
-      ],
-  },
+  { path: "/", element: <Navigate to="/konto" replace />, errorElement: <ErrorPage /> },
   { path: "/registrieren", element: <RegisterPage />, errorElement: <ErrorPage /> },
   { path: "/registrieren/bestaetigen", element: <VerifyEmailPage />, errorElement: <ErrorPage /> },
   { path: "/anmelden", element: <LoginPage />, errorElement: <ErrorPage /> },

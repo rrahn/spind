@@ -10,8 +10,8 @@ Docker. From this directory or the parent Locker workspace, run:
 just up
 ```
 
-This builds and starts the existing React/Express app and MySQL database in
-the background, waits for readiness, and serves the app at
+This builds and starts the React/Express app, the Django API, PostgreSQL and a
+local email inbox in the background, waits for readiness, and serves the app at
 http://localhost:3000. The first run installs container dependencies and can
 take several minutes. A missing project `.env` is copied from `.env.example`;
 edit it to configure the optional simulator, then run `just up` again.
@@ -23,8 +23,8 @@ just down    # Stop containers; database and dependency volumes are retained
 ```
 
 Database storage is persistent. The database has no published host port, and
-the app is bound to localhost. This is the existing development stack, not a
-production deployment or a PostgreSQL migration. If startup fails, inspect
+the app is bound to localhost. This is the development stack, not a
+production deployment. If startup fails, inspect
 `just logs`; do not delete volumes to resolve routine startup errors.
 
 The parent-workspace `justfile` delegates to this project's tracked task runner.

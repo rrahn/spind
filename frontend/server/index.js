@@ -1,46 +1,13 @@
 const express = require('express');
-const http = require('http');
-const db = require('./models/database.js');
-const { Server } = require("socket.io");
-const { mountDjangoProxy } = require('./djangoProxy');
-
-// Middleware functions
-const getFloorMaps = require('./routes/getFloorMaps.js');
-const getLockerUnits = require('./routes/getLockerUnits.js');
-const getLockerUnitsOnFloor = require('./routes/getLockerUnitsOnFloor.js');
-const getLockers = require('./routes/getLockers.js');
-const getLockersForUnit = require('./routes/getLockersForUnit.js');
-const reserveLocker = require('./routes/reserveLocker.js');
-// const multer = require('multer');
-// const cors = require('cors')
-
 const path = require('path');
-const basename = '/Schliessfaecher';
+const { mountDjangoProxy } = require('./djangoProxy');
 
 const dev = true;
 const port = process.env.PORT || 3000;
 const distDir = path.join(__dirname, '..', 'dist');
 const publicDir = path.join(__dirname, '..', 'public');
-const htmlIndexFile = path.join(distDir, 'index.html'); // NEW
-const url = 'http://localhost:3000';
 
-console.log('Dist dir: ' + distDir);
-console.log('Base dir: ' + __dirname);
-console.log('Index HTML file: ' + htmlIndexFile);
-
-/** Setup the express server application */
-
-const app = express(); // Create an Express server
-const server = http.createServer(app); // Create a HTTP server
-
-const io = new Server(server, {
-  connectionStateRecovery: true,
-  cors: {
-      origin: url,
-  },
-});
-
-// app.use(express.json()); // Enable JSON parsing for request bodies
+const app = express();
 
 // Must precede body parsing so request streams reach Django untouched.
 mountDjangoProxy(app, process.env.DJANGO_URL || 'http://127.0.0.1:8000');
@@ -56,107 +23,20 @@ if (dev) {
 app.use(express.static(distDir)); // Serve the static files from the client app
 app.use('/public', express.static(publicDir)); // Serve the static files from the public folder
 app.use('/assets', express.static(path.join(publicDir, 'assets'))); // Serve the static files from the assets folder
-app.use(express.json()); // Enable JSON parsing for request bodies
 
-/** Define middleware functions! */
-
-// const myLogger = function (req, res, next) {
-//     console.log('LOGGED: %j', FloorPlanData);
-//     next(); // delegate to the next middleware function
-// };
-
-// const requestTime = function (req, res, next) {
-//     req.requestTime = Date.now();
-//     console.log('Request Time:', req.requestTime);
-//     next(); // delegate to the next middleware function
-// };
-
-/** Register middleware functions in order. */
-
-// Define your API routes here
-// ...
-// app.get('/Schliessfaecher', (req, res) => {
-//   // res.sendFile(path.join(__dirname, '..', 'dist', 'index.html'));
-//   res.send('Hello Schliessfach!');
-// });
-
-// app.get('/Schliessfaecher/buchen', (req, res) => {
-//   // res.sendFile(path.join(__dirname, '..', 'dist', 'index.html'));
-//   res.send('Load database entries!');
-// });
-
-// An api endpoint that returns a short list of items
-// app.get('/api/getList', (req, res) => {
-//     var list = ['item1', 'item2', 'item3'];
-//     console.log('Sent list of items');
-//     res.json(list);
-// });
-
-app.get('/api/getFloorMaps', getFloorMaps);
-app.get('/api/getLockerUnits', getLockerUnits);
-app.get('/api/getLockerUnits/floor/:floorId', getLockerUnitsOnFloor);
-app.get('/api/getLockers', getLockers);
-app.get('/api/getLockers/unit/:unitId', getLockersForUnit);
-app.post('/api/reserveLocker/unit/:unitId/compartment/:compartmentId', reserveLocker(io));
-
-// app.get('/api/image', (req, res) => {
-//     console.log('Sent image from path ' + FloorPlanData[0].image);
-//     res.send({
-//         image: './assets/hwg-floor-plan.png',
-//     });
-// });
-
-// app.get('*', (req, res) => {
-//     res.sendFile(htmlIndexFile);
-// });
-
-// expose the body portion of an incoming request stream on req.body
-// app.use(bodyParser.json());
-// app.use(bodyParser.urlencoded({ extended: true }));
-
-// // example api endpoint
-// app.get(apiBasename + '/user', (req, res) => {
-//     res.json({ username: username });
-// });
-
-// Serve any static files
-// app.use(basename, express.static(path.join(__dirname, 'client/build')));
-
-// Handle React routing, return all requests to React app
-// app.get(basename + '/*', function (req, res) {
-//     res.sendFile(path.join(__dirname, 'client/build', 'index.html'));
-// });
-
-setInterval(async () => {
-  const releasedLockers = await db.releaseLockers();
-  if (releasedLockers.length > 0) {
-    console.log("Released lockers: ", releasedLockers);
-    io.emit('lockerUpdate', {});
-  }
-}, 60000); // Runs every minute
-
-// Start the server
-db.init().then(() => {
-  server.listen(port, () => {
-    console.log('######################');
-    console.log('App listening on port: ' + port);
-    console.log('######################');
-  })
-}).catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
+const server = app.listen(port, () => {
+  console.log('######################');
+  console.log('App listening on port: ' + port);
+  console.log('######################');
 });
 
-/*
- * Gracefully shutdown the database connection when the process is terminated.
- */
 const gracefulShutdown = () => {
   console.log('######################');
   console.log('Server shutting down...');
   console.log('######################');
-  db.teardown()
-    .catch(() => {})
-    .then(() => process.exit(0));
+  server.close(() => process.exit(0));
+  // Long-lived streams such as webpack HMR would otherwise keep close() waiting forever.
+  server.closeAllConnections();
 };
 
 process.on('SIGINT', gracefulShutdown);

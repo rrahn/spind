@@ -4,6 +4,8 @@ Date: 2026-11-03.
 Original status: exploration only. Subsequently, the user approved an additive
 Django/PostgreSQL backend while retaining React/Express/MySQL. The current
 implementation scope and limitations are in [the Python backend guide](python-backend.md).
+The React/Express/MySQL prototype read below has since been removed; it remains
+on the `backup/legacy-express-mysql` branch, so links to its files no longer resolve.
 
 This document combines the requested product, a read of the current application,
 all 31 open/closed issue descriptions, primary-source provider research, and the
