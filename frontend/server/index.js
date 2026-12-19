@@ -35,6 +35,8 @@ const gracefulShutdown = () => {
   console.log('Server shutting down...');
   console.log('######################');
   server.close(() => process.exit(0));
+  // Long-lived streams such as webpack HMR would otherwise keep close() waiting forever.
+  server.closeAllConnections();
 };
 
 process.on('SIGINT', gracefulShutdown);
