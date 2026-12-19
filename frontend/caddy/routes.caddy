@@ -1,0 +1,13 @@
+(django_routes) {
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			header_up Host {http.request.host}
+		}
+	}
+
+	handle /_allauth/browser/v1/* {
+		reverse_proxy backend:8000 {
+			header_up Host {http.request.host}
+		}
+	}
+}

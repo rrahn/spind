@@ -70,8 +70,9 @@ fulfillment workflow, and are intentionally not editable through generic admin.
 
 ## Available Python REST interface
 
-OpenAPI: `http://localhost:8000/api/v1/openapi.json`; interactive docs:
-`http://localhost:8000/api/v1/docs`.
+OpenAPI: `http://localhost:3000/api/v1/openapi.json`; interactive docs:
+`http://localhost:3000/api/v1/docs`. Both are routed through the Caddy
+development edge; Django's port is not published to the host.
 
 | Access | Operations |
 |---|---|
@@ -127,9 +128,10 @@ Release through `POST /api/v1/holds/{id}/release` with an empty object.
 ### Authentication and agents
 
 Use allauth's headless **browser** interface under `/_allauth/browser/v1/`. The
-React app reaches it **same-origin** through the Express proxy on port 3000
-([`djangoProxy.js`](../../frontend/server/djangoProxy.js)); the Django domain API
-is mounted by Django Ninja at `/api/v1/*` and proxied with unchanged paths.
+React app reaches it **same-origin** through Caddy on port 3000
+([`Caddyfile`](../../frontend/caddy/Caddyfile)). Caddy forwards only the
+allauth browser API and `/api/*` to Django, with paths unchanged. Other traffic,
+including account callback pages, goes to the Express/Webpack frontend server.
 See [ADR 0002](../adr/0002-parent-account-security.md) for the security baseline.
 
 1. `GET config` sets a CSRF cookie.

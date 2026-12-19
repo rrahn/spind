@@ -62,9 +62,28 @@ jobs:
         run: corepack enable
       - name: Install dependencies
         run: yarn install --immutable
-      - name: Run proxy tests
+      - name: Start edge smoke-test stack
+        run: docker compose -f docker-compose.yml up --build --wait --wait-timeout 600
+        env:
+          COMPOSE_PROJECT_NAME: spind-edge-smoke
+          DJANGO_SECRET_KEY: ci-only-edge-smoke-key
+          POSTGRES_PASSWORD: ci-only-edge-smoke-password
+          APP_PORT: "3100"
+          MAIL_PORT: "8125"
+      - name: Smoke-test edge routing and CSRF
         run: yarn test:server
+        env:
+          EDGE_URL: http://127.0.0.1:3100
       - name: Run auth client tests
         run: yarn test:client
       - name: Build frontend
         run: yarn build
+      - name: Stop edge smoke-test stack
+        if: always()
+        run: docker compose -f docker-compose.yml down --volumes
+        env:
+          COMPOSE_PROJECT_NAME: spind-edge-smoke
+          DJANGO_SECRET_KEY: ci-only-edge-smoke-key
+          POSTGRES_PASSWORD: ci-only-edge-smoke-password
+          APP_PORT: "3100"
+          MAIL_PORT: "8125"

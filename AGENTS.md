@@ -1,6 +1,6 @@
 ## System shape
 
-React SPA (`frontend/client`) is the only UI. Django (`backend/locker_tools/web`) is a headless JSON API: Django Ninja for the domain, django-allauth headless for accounts, PostgreSQL for storage. The browser calls Django **same-origin** through the Express server: `/_allauth/*` and `/api/v1/*`, forwarded unchanged; Django Ninja owns the `/api/v1` prefix. Decisions: `docs/adr/`; API, auth flow and commands: `docs/design/python-backend.md`.
+React SPA (`frontend/client`) is the only UI. Django (`backend/locker_tools/web`) is a headless JSON API: Django Ninja for the domain, django-allauth headless for accounts, PostgreSQL for storage. The browser calls Django **same-origin** through the Caddy edge: `/_allauth/browser/v1/*` and `/api/*`, forwarded unchanged; Django Ninja owns the `/api/v1` prefix. All other browser traffic goes to the Express/Webpack development server. Decisions: `docs/adr/`; API, auth flow and commands: `docs/design/python-backend.md`.
 
 ## Delivery workflow
 
@@ -12,7 +12,7 @@ Security-relevant slices follow `docs/adr/0002-parent-account-security.md`. Use 
 
 - `just test-db [pytest args]`: backend web tests on a throwaway PostgreSQL; needs only Docker and uv. Use real PostgreSQL for anything touching storage or concurrency.
 - `just test-db-seed`: keeps that DB running with synthetic verified/unverified guardians for manual login checks.
-- Run a second worktree's stack beside another with `COMPOSE_PROJECT_NAME`, `APP_PORT`, `BACKEND_PORT`, `MAIL_PORT` (see `.env.example`); email lands in Mailpit.
+- Run a second worktree's stack beside another with `COMPOSE_PROJECT_NAME`, `APP_PORT`, `MAIL_PORT` (see `.env.example`); email lands in Mailpit.
 
 ## Agent skills
 

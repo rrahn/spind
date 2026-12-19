@@ -1,0 +1,13 @@
+{
+	admin off
+}
+
+import routes.caddy
+
+:80 {
+	import django_routes
+
+	handle {
+		reverse_proxy app:3000
+	}
+}
