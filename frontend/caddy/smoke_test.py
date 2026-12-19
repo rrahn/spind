@@ -1,8 +1,10 @@
+import base64
 import http.client
 import http.cookiejar
 import json
 import os
 import re
+import secrets
 import subprocess
 import unittest
 import urllib.error
@@ -75,7 +77,7 @@ def raw_request(path, headers=None):
 
 
 def served_by_django(headers):
-    # Django's clickjacking middleware marks every response; Express never sets it.
+    # Django sets this header; the frontend dev server does not.
     return headers.get("X-Frame-Options") == "DENY"
 
 
@@ -87,9 +89,7 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
             urllib.request.HTTPCookieProcessor(cls.cookies)
         )
 
-    def request(
-        self, path, method="GET", headers=None, data=None, timeout=10, read_body=True
-    ):
+    def request(self, path, method="GET", headers=None, data=None, timeout=10):
         request = urllib.request.Request(
             EDGE_URL + path,
             data=data,
@@ -101,8 +101,7 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             response = error
         with response:
-            body = response.read() if read_body else b""
-            return response.status, response.headers, body
+            return response.status, response.headers, response.read()
 
     def test_versioned_api_reaches_django(self):
         status, headers, body = self.request("/api/v1/health")
@@ -154,15 +153,30 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
         status, _, _ = self.request(script.group(1))
         self.assertEqual(status, 200)
 
-    def test_hot_reload_event_stream_reaches_frontend(self):
-        status, headers, _ = self.request(
-            "/__webpack_hmr",
-            headers={"Accept": "text/event-stream"},
-            timeout=10,
-            read_body=False,
+        for path in ("/assets/key-lock.png", "/public/assets/key-lock.png"):
+            with self.subTest(path=path):
+                status, headers, _ = self.request(path)
+                self.assertEqual(status, 200)
+                self.assertEqual(headers.get_content_type(), "image/png")
+
+    def test_hot_reload_websocket_reaches_frontend(self):
+        url = urllib.parse.urlsplit(EDGE_URL)
+        connection = http.client.HTTPConnection(url.hostname, url.port, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request(
+            "GET",
+            "/ws",
+            headers={
+                "Connection": "Upgrade",
+                "Upgrade": "websocket",
+                "Origin": EDGE_URL,
+                "Sec-WebSocket-Key": base64.b64encode(secrets.token_bytes(16)).decode(),
+                "Sec-WebSocket-Version": "13",
+            },
         )
-        self.assertEqual(status, 200)
-        self.assertEqual(headers.get_content_type(), "text/event-stream")
+        with connection.getresponse() as response:
+            self.assertEqual(response.status, 101)
+            self.assertEqual(response.headers.get("Upgrade", "").lower(), "websocket")
 
 
 class EdgeExposureTests(unittest.TestCase):
@@ -243,11 +257,8 @@ class EdgeExposureTests(unittest.TestCase):
                 self.assertTrue(not served_by_django(headers) or status == 404, status)
 
     def test_forged_host_is_rejected_by_django(self):
-        status, headers = raw_request(
-            "/api/v1/health", headers={"Host": "evil.example"}
-        )
+        status, _ = raw_request("/api/v1/health", headers={"Host": "evil.example"})
         self.assertEqual(status, 400)
-        self.assertNotIn("Express", headers.get("X-Powered-By", ""))
 
 
 if __name__ == "__main__":

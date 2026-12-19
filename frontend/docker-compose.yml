@@ -50,7 +50,7 @@ services:
 
   app:
     build: .
-    command: sh -c "yarn install --immutable && yarn run server-dev"
+    command: sh -c "yarn install --immutable && yarn run dev:app --host 0.0.0.0"
     working_dir: /app
     volumes:
       - ./:/app

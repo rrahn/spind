@@ -71,7 +71,7 @@ jobs:
       - name: Start edge smoke-test stack
         run: docker compose -f docker-compose.yml up --build --wait --wait-timeout 600
       - name: Smoke-test edge routing, CSRF and exposure
-        run: yarn test:server
+        run: yarn test:edge
       - name: Run auth client tests
         run: yarn test:client
       - name: Build frontend

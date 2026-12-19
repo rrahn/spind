@@ -5,7 +5,7 @@ and talks to Django over HTTP JSON: allauth under `/_allauth/browser/v1/*` and t
 Django Ninja domain API under `/api/v1/*`. The browser only ever talks to one
 origin. In development Caddy is the only published web entry point. It forwards
 those two prefixes unchanged to Django and sends all other requests to the
-Express/Webpack dev server for SPA assets, deep links, and hot reload.
+Webpack Dev Server for SPA assets, deep links, and the hot-reload WebSocket.
 
 The user chose this over cross-origin CORS calls to port 8000 because it keeps
 session and CSRF cookies first-party (`SameSite=Lax`, unaffected by third-party
@@ -21,7 +21,7 @@ future breaking API can be mounted beside v1 without edge-config changes.
 ## Edge and forwarding boundary
 
 Only Caddy publishes the app/backend web port, bound to localhost in
-development. Express and Django have no host-published ports; Mailpit's inbox
+development. Webpack Dev Server and Django have no host-published ports; Mailpit's inbox
 has a separate localhost-only port. Isolating services on separate internal
 Compose networks is tracked separately in #96. The public backend
 surface is limited to `/api/*` and `/_allauth/browser/v1/*`; Django admin and
@@ -33,7 +33,7 @@ reachable through Caddy or an unapproved one is, so widening the surface
 requires an explicit change to those lists.
 
 Caddy preserves the browser's `Host` for Django and supplies forwarding
-metadata. Caddy is the trusted edge; Django and Express are not exposed as
+metadata. Caddy is the trusted edge; Django and Webpack Dev Server are not exposed as
 alternate entry points. Do not configure Caddy to trust arbitrary
 client-supplied forwarding headers. In production, trust forwarding metadata
 only from a known upstream proxy, and enable Django's secure-proxy setting only
@@ -41,7 +41,10 @@ when Django can be reached exclusively through the TLS-terminating trusted edge.
 
 The shared [`routes.caddy`](../../frontend/caddy/routes.caddy) snippet contains
 only the Django routes. A production Caddy site can import that same snippet and
-replace the dev-server fallback with static-file serving and SPA fallback:
+replace the dev-server fallback with static-file serving and SPA fallback.
+Build with `yarn build` in `frontend/` and deploy the contents of `dist/` to
+`/srv/spind`. Node is used at build time only; Caddy serves the SPA and assets
+without a frontend runtime or a hot-reload socket.
 
 ```caddyfile
 import routes.caddy
