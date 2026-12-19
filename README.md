@@ -10,9 +10,11 @@ Docker. From this directory or the parent Locker workspace, run:
 just up
 ```
 
-This builds and starts the React/Express app, the Django API, PostgreSQL and a
-local email inbox in the background, waits for readiness, and serves the app at
-http://localhost:3000. The first run installs container dependencies and can
+This builds and starts the Caddy edge, React/Express dev server, Django API,
+PostgreSQL and a local email inbox in the background, waits for readiness, and
+serves the app at http://localhost:3000. Only Caddy is published as the web
+entry point; Django and Express are reachable only inside the Compose network.
+The first run installs container dependencies and can
 take several minutes. A missing project `.env` is copied from `.env.example`;
 edit it to configure the optional simulator, then run `just up` again.
 
@@ -37,5 +39,8 @@ synthetic codes only and is not compatible with real locks.
 
 GitHub Actions runs on pull requests and pushes to `main`. It runs the backend
 pytest suite (including the simulator) against a temporary PostgreSQL database,
-the frontend proxy and client tests, and the frontend build. Browser signup
-tests are not yet automated.
+the frontend client tests and build, and starts the Compose stack to smoke-test
+API/account routing, CSRF, SPA deep links, assets, and the hot-reload event
+stream through Caddy. The same smoke test fails on unapproved exposure: extra
+published ports, extra Caddy upstreams, or any Django route outside the
+approved prefixes being reachable through Caddy. Browser signup tests are not yet automated.

@@ -1,0 +1,9 @@
+(django_routes) {
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /_allauth/browser/v1/* {
+		reverse_proxy backend:8000
+	}
+}

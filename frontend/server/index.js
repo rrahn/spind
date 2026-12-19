@@ -1,6 +1,5 @@
 const express = require('express');
 const path = require('path');
-const { mountDjangoProxy } = require('./djangoProxy');
 
 const dev = true;
 const port = process.env.PORT || 3000;
@@ -8,9 +7,6 @@ const distDir = path.join(__dirname, '..', 'dist');
 const publicDir = path.join(__dirname, '..', 'public');
 
 const app = express();
-
-// Must precede body parsing so request streams reach Django untouched.
-mountDjangoProxy(app, process.env.DJANGO_URL || 'http://127.0.0.1:8000');
 
 /** In developer mode enable Hot Module Reloading via webpack-hot-middleware and webpack-dev-middleware */
 if (dev) {

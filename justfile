@@ -48,8 +48,12 @@ lint:
 up: env
     env -u DJANGO_SECRET_KEY docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml up --build --wait --wait-timeout 600
     @echo "Locker app: http://localhost:${APP_PORT:-3000} (parent signup: /registrieren)"
-    @echo "Python API: http://localhost:${BACKEND_PORT:-8000}/api/v1/docs"
+    @echo "Python API docs (through Caddy): http://localhost:${APP_PORT:-3000}/api/v1/docs"
     @echo "Local email inbox: http://localhost:${MAIL_PORT:-8025}"
+
+# Smoke-test the development edge after `just up`.
+smoke-edge:
+    cd {{frontend_dir}} && env -u DJANGO_SECRET_KEY COMPOSE_ENV_FILE="{{justfile_directory()}}/.env" python3 caddy/smoke_test.py
 
 # Stop the local stack.
 down:

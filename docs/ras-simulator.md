@@ -63,7 +63,7 @@ Start the local stack with `just up`, then (export the token in your shell first
 ```sh
 curl --fail-with-body --request POST \
   --header "Authorization: Bearer $RAS_SIMULATOR_TOKEN" \
-  http://localhost:8000/api/v1/ras-simulator/locks/f70e2490-794c-478e-a82d-9908a120fe37/code
+  http://localhost:3000/api/v1/ras-simulator/locks/f70e2490-794c-478e-a82d-9908a120fe37/code
 ```
 
 The simulator is disabled by default. When enabled, Django refuses to start

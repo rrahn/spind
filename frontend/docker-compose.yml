@@ -1,8 +1,6 @@
 services:
   backend:
     build: ../backend
-    ports:
-      - 127.0.0.1:${BACKEND_PORT:-8000}:8000
     environment:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
@@ -53,16 +51,11 @@ services:
   app:
     build: .
     command: sh -c "yarn install --immutable && yarn run server-dev"
-    ports:
-      - 127.0.0.1:${APP_PORT:-3000}:3000
     working_dir: /app
     volumes:
       - ./:/app
       - locker-app-node-modules:/app/node_modules
       - locker-app-yarn-cache:/root/.yarn
-    depends_on:
-      backend:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 10s
@@ -71,7 +64,18 @@ services:
       retries: 60
     environment:
       YARN_INSTALL_STATE_PATH: /app/node_modules/.yarn-install-state.gz
-      DJANGO_URL: http://backend:8000
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    ports:
+      - 127.0.0.1:${APP_PORT:-3000}:80
+    volumes:
+      - ./caddy:/etc/caddy:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      app:
+        condition: service_healthy
 
 volumes:
   locker-postgres-data:
