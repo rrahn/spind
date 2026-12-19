@@ -41,4 +41,6 @@ GitHub Actions runs on pull requests and pushes to `main`. It runs the backend
 pytest suite (including the simulator) against a temporary PostgreSQL database,
 the frontend client tests and build, and starts the Compose stack to smoke-test
 API/account routing, CSRF, SPA deep links, assets, and the hot-reload event
-stream through Caddy. Browser signup tests are not yet automated.
+stream through Caddy. The same smoke test fails on unapproved exposure: extra
+published ports, extra Caddy upstreams, or any Django route outside the
+approved prefixes being reachable through Caddy. Browser signup tests are not yet automated.

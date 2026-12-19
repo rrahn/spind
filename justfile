@@ -53,7 +53,7 @@ up: env
 
 # Smoke-test the development edge after `just up`.
 smoke-edge:
-    cd {{frontend_dir}} && python3 caddy/smoke_test.py
+    cd {{frontend_dir}} && env -u DJANGO_SECRET_KEY COMPOSE_ENV_FILE="{{justfile_directory()}}/.env" python3 caddy/smoke_test.py
 
 # Stop the local stack.
 down:

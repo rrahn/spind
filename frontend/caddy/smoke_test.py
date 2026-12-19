@@ -1,15 +1,82 @@
+import http.client
 import http.cookiejar
 import json
 import os
 import re
+import subprocess
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 
 EDGE_URL = os.environ.get(
     "EDGE_URL",
     f"http://127.0.0.1:{os.environ.get('APP_PORT', '3000')}",
 )
+COMPOSE_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "docker-compose.yml"
+)
+
+# Approved exposure. Changing any of these is a deliberate security decision.
+EXPOSED_DJANGO_PREFIXES = ("/api/v1/", "/_allauth/browser/v1/")
+PUBLISHED_PORTS = {("caddy", 80), ("mailpit", 8025)}
+CADDY_UPSTREAMS = {"backend:8000", "app:3000"}
+
+# Prints every Django URL pattern as a probe path; dynamic parts become sample values.
+LIST_DJANGO_ROUTES = r"""
+import json, re
+from django.urls import URLResolver, get_resolver
+from django.urls.resolvers import RoutePattern
+SAMPLES = {"int": "1", "uuid": "00000000-0000-0000-0000-000000000000"}
+def fragment(pattern):
+    if isinstance(pattern, RoutePattern):
+        return re.sub(r"<(?:(\w+):)?\w+>", lambda m: SAMPLES.get(m.group(1), "x"), str(pattern)), True
+    text = str(pattern).lstrip("^")
+    literal = re.split(r"[\\()\[\]?*+.$|{]", text, maxsplit=1)[0]
+    return literal, literal == text.rstrip("$")
+def walk(patterns, prefix):
+    for entry in patterns:
+        part, complete = fragment(entry.pattern)
+        if isinstance(entry, URLResolver) and complete:
+            yield prefix + part
+            yield from walk(entry.url_patterns, prefix + part)
+        else:
+            yield prefix + part
+print(json.dumps(sorted(set(walk(get_resolver().url_patterns, "/")))))
+"""
+
+
+def compose(*args):
+    env_file = os.environ.get("COMPOSE_ENV_FILE")
+    command = [
+        "docker",
+        "compose",
+        *(["--env-file", env_file] if env_file else []),
+        "-f",
+        COMPOSE_FILE,
+        *args,
+    ]
+    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+
+def raw_request(path, headers=None):
+    """Send the path byte-for-byte, without client-side normalization."""
+    url = urllib.parse.urlsplit(EDGE_URL)
+    connection = http.client.HTTPConnection(url.hostname, url.port, timeout=10)
+    try:
+        connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
+        connection.putheader("Host", (headers or {}).get("Host", url.netloc))
+        connection.endheaders()
+        response = connection.getresponse()
+        response.read()
+        return response.status, response.headers
+    finally:
+        connection.close()
+
+
+def served_by_django(headers):
+    # Django's clickjacking middleware marks every response; Express never sets it.
+    return headers.get("X-Frame-Options") == "DENY"
 
 
 class CaddyEdgeSmokeTests(unittest.TestCase):
@@ -20,7 +87,9 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
             urllib.request.HTTPCookieProcessor(cls.cookies)
         )
 
-    def request(self, path, method="GET", headers=None, data=None, timeout=10, read_body=True):
+    def request(
+        self, path, method="GET", headers=None, data=None, timeout=10, read_body=True
+    ):
         request = urllib.request.Request(
             EDGE_URL + path,
             data=data,
@@ -83,13 +152,6 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
         status, _, _ = self.request(script.group(1))
         self.assertEqual(status, 200)
 
-    def test_django_internal_routes_are_not_forwarded(self):
-        for path in ("/admin/", "/accounts/", "/_allauth/internal/"):
-            with self.subTest(path=path):
-                status, _, body = self.request(path, headers={"Accept": "text/html"})
-                self.assertEqual(status, 200)
-                self.assertIn('<div id="root"></div>', body.decode())
-
     def test_hot_reload_event_stream_reaches_frontend(self):
         status, headers, _ = self.request(
             "/__webpack_hmr",
@@ -99,6 +161,90 @@ class CaddyEdgeSmokeTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), "text/event-stream")
+
+
+class EdgeExposureTests(unittest.TestCase):
+    def test_only_approved_ports_are_published_on_localhost(self):
+        output = compose("ps", "--format", "json").strip()
+        containers = (
+            json.loads(output)
+            if output.startswith("[")
+            else [json.loads(line) for line in output.splitlines()]
+        )
+        published = {
+            (container["Service"], publisher["TargetPort"], publisher["URL"])
+            for container in containers
+            for publisher in container.get("Publishers") or []
+            if publisher.get("PublishedPort")
+        }
+        self.assertEqual(
+            {(service, port) for service, port, _ in published}, PUBLISHED_PORTS
+        )
+        for service, port, address in published:
+            with self.subTest(service=service, port=port):
+                self.assertEqual(address, "127.0.0.1")
+
+    def test_caddy_forwards_only_to_approved_services(self):
+        config = json.loads(
+            compose(
+                "exec",
+                "-T",
+                "caddy",
+                "caddy",
+                "adapt",
+                "--config",
+                "/etc/caddy/Caddyfile",
+            )
+        )
+        self.assertEqual(config.get("admin"), {"disabled": True})
+        upstreams = set(re.findall(r'"dial":\s*"([^"]+)"', json.dumps(config)))
+        self.assertEqual(upstreams, CADDY_UPSTREAMS)
+
+    def test_django_routes_are_reachable_only_when_approved(self):
+        output = compose(
+            "exec",
+            "-T",
+            "backend",
+            "uv",
+            "run",
+            "--no-sync",
+            "locker-web",
+            "shell",
+            "-c",
+            LIST_DJANGO_ROUTES,
+        )
+        routes = json.loads(output.strip().splitlines()[-1])
+        self.assertTrue(
+            any(route.startswith(EXPOSED_DJANGO_PREFIXES) for route in routes)
+        )
+        for route in routes:
+            exposed = route.startswith(EXPOSED_DJANGO_PREFIXES)
+            with self.subTest(route=route, exposed=exposed):
+                _, headers = raw_request(route)
+                self.assertEqual(served_by_django(headers), exposed)
+
+    def test_path_tricks_do_not_reach_unapproved_django_pages(self):
+        for path in (
+            "/api/../admin/",
+            "/api/%2e%2e/admin/",
+            "/api/..%2fadmin/",
+            "//admin/",
+            "/%61dmin/",
+            "/API/../admin/",
+            "/_allauth/browser/v1/../../_allauth/app/v1/config",
+            "/_allauth/app/v1/config",
+        ):
+            with self.subTest(path=path):
+                status, headers = raw_request(path)
+                # Caddy matches case-insensitively, but Django answering 404 exposes nothing.
+                self.assertTrue(not served_by_django(headers) or status == 404, status)
+
+    def test_forged_host_is_rejected_by_django(self):
+        status, headers = raw_request(
+            "/api/v1/health", headers={"Host": "evil.example"}
+        )
+        self.assertEqual(status, 400)
+        self.assertNotIn("Express", headers.get("X-Powered-By", ""))
 
 
 if __name__ == "__main__":
