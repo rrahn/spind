@@ -9,7 +9,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.db import DatabaseError, transaction
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from ninja import Router
 
 from .models import SimulatedLock
@@ -59,17 +59,20 @@ def _authorised(request) -> bool:
     return hmac.compare_digest(supplied, expected)
 
 
-@router.post("/locks/{locker_uid}/code")
+# Every method is routed here so a disabled simulator answers 404 before any 405.
+@router.api_operation(["GET", "POST", "PUT", "PATCH", "DELETE"], "/locks/{locker_uid}/code", include_in_schema=False)
 def new_code(request, locker_uid: str):
     if not settings.RAS_SIMULATOR_ENABLED:
         raise Http404
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
     if not _authorised(request):
         return _reply(401, {"code": "UNAUTHORISED", "error": "Simulator credentials required."})
     if not LOCKER_UID.fullmatch(locker_uid):
         return _reply(422, {"code": "INVALID_LOCKER_UID", "error": "Use 1-80 letters, digits, hyphens or underscores."})
     try:
         code = generate_code(locker_uid, bytes.fromhex(settings.RAS_SIMULATOR_KEY))
-    except (DatabaseError, InvalidTag) as error:
+    except (DatabaseError, InvalidTag, ValueError) as error:
         logger.error("RAS simulator code generation failed: %s", type(error).__name__)
         return _reply(500, {
             "code": "SIMULATOR_FAILED",

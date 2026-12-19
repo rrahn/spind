@@ -39,6 +39,7 @@ class TestConfiguration:
         settings.RAS_SIMULATOR_ENABLED = False
         self.ready()
         assert request_code("locker-1", **AUTH).status_code == 404
+        assert Client().get("/api/ras-simulator/locks/locker-1/code", **AUTH).status_code == 404
 
     def test_rejects_short_token(self, simulator):
         simulator.RAS_SIMULATOR_TOKEN = "short"
@@ -121,6 +122,13 @@ class TestPersistence:
         request_code(other, **AUTH)
         assert SimulatedLock.objects.get(pk=uid).version == 2
         assert SimulatedLock.objects.get(pk=other).version == 1
+
+    def test_malformed_ciphertext_fails_opaquely(self, simulator):
+        SimulatedLock.objects.create(lock_id="locker-1", encrypted_code="not-base64")
+        response = request_code("locker-1", **AUTH)
+        assert response.status_code == 500
+        assert response.json()["code"] == "SIMULATOR_FAILED"
+        assert response["Cache-Control"] == "no-store"
 
     def test_rotated_key_fails_explicitly(self, simulator):
         uid = str(uuid4())
