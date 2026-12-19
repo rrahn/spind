@@ -177,8 +177,9 @@ the history (display only; codes stay valid until the access term ends, see ADR
 (confirmed) bookings are shown; pending rows are hidden until #69 removes them. Guardians book for one school until multi-tenancy:
 `GUARDIAN_SCHOOL_SLUG`, or the only school when unset. Password-reset
 screens are not implemented yet; reset emails still point at unimplemented
-frontend paths. Development email is captured in Mailpit at
-`http://localhost:8025`; it is not sent to actual families.
+frontend paths. Mailpit captures test email in local development and CI only.
+Open the local test inbox at `http://localhost:8025`; it does not send email to
+actual families.
 
 ## Local startup and validation
 
@@ -247,10 +248,11 @@ credentials.
   testing. Names/email are **not field-encrypted** by this implementation.
   `encrypted_code` is only a future storage field, not an encryption service.
 
-Compose runs Django's development server with debug enabled and a PostgreSQL
-initialisation user; this is **not** a production deployment. Runserver, Mailpit,
-test settings, debug mode and the local database password must not be shipped
-as production configuration.
+[Development Compose](../../frontend/docker-compose.dev.yml) runs Django's
+development server with debug enabled and a PostgreSQL initialisation user;
+this is **not** a production deployment. Runserver, Mailpit, test settings,
+debug mode and the local database password must not be shipped as production
+configuration.
 
 Issue [#46](https://github.com/rrahn/spind/issues/46) remains open: PostgreSQL
 lockers now have UUIDs, but legacy UUID backfill and consumer migration are still

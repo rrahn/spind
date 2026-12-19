@@ -9,6 +9,7 @@ set dotenv-load := true
 
 backend_dir := "backend"
 frontend_dir := "frontend"
+dev_compose := frontend_dir + "/docker-compose.dev.yml"
 
 # List available recipes.
 default:
@@ -33,7 +34,7 @@ build:
 
 # Run the full Python suite against the Compose PostgreSQL database.
 test:
-    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T backend uv run --no-sync pytest
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync pytest
 
 # Run the existing importer/assignment tests without a database.
 test-tools:
@@ -46,7 +47,7 @@ lint:
 
 # Start the local stack via docker compose (see .env.example for side-by-side worktree ports).
 up: env
-    env -u DJANGO_SECRET_KEY docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml up --build --wait --wait-timeout 600
+    env -u DJANGO_SECRET_KEY docker compose --env-file .env -f {{dev_compose}} up --build --wait --wait-timeout 600
     @echo "Locker app: http://localhost:${APP_PORT:-3000} (parent signup: /registrieren)"
     @echo "Python API docs (through Caddy): http://localhost:${APP_PORT:-3000}/api/v1/docs"
     @echo "Local email inbox: http://localhost:${MAIL_PORT:-8025}"
@@ -57,18 +58,18 @@ smoke-edge:
 
 # Stop the local stack.
 down:
-    docker compose -f {{frontend_dir}}/docker-compose.yml down
+    docker compose -f {{dev_compose}} down
 
 # Follow application and database logs.
 logs:
-    docker compose -f {{frontend_dir}}/docker-compose.yml logs --follow
+    docker compose -f {{dev_compose}} logs --follow
 
 # Show container health and published ports.
 status:
-    docker compose -f {{frontend_dir}}/docker-compose.yml ps
+    docker compose -f {{dev_compose}} ps
 
 test-pg:
-    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T backend uv run --no-sync pytest tests/web
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync pytest tests/web
 
 # Throwaway PostgreSQL for tests: RAM-backed (tmpfs), separate port, no compose stack needed.
 test_db_container := "spind-test-db"
@@ -108,7 +109,7 @@ test-db-seed: test-db-up
 
 # Seed synthetic guardians, a demo school with a released school year and a sample family into the running stack.
 seed:
-    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
 
 # Interactive DB schema diagram -> build/db-schema.html (source: branch = this checkout's migrations, live = running stack).
 db-schema source="branch":
@@ -130,7 +131,7 @@ db-schema source="branch":
         json=$(docker exec -i "$name" $psql_json -U locker -d lockerdb < "$scripts/introspect.sql")
         title="spind schema ($(git rev-parse --abbrev-ref HEAD))" ;;
       live)
-        json=$(docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T postgres \
+        json=$(docker compose --env-file .env -f {{dev_compose}} exec -T postgres \
             sh -c "$psql_json -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\"" < "$scripts/introspect.sql")
         title="spind schema (live stack)" ;;
       *) echo "usage: just db-schema [branch|live]" >&2; exit 2 ;;
@@ -143,10 +144,10 @@ api-test:
     just test-pg
 
 migrate:
-    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec -T backend uv run --no-sync locker-web migrate --noinput
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web migrate --noinput
 
 createsuperuser:
-    docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml exec backend uv run --no-sync locker-web createsuperuser
+    docker compose --env-file .env -f {{dev_compose}} exec backend uv run --no-sync locker-web createsuperuser
 
 deploy:
     @echo "not yet - production deployment (E13, #36)"

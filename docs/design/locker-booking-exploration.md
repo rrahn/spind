@@ -42,8 +42,8 @@ Related documents:
   React Router, Webpack, Storybook, Express, Socket.IO, and MySQL drivers.
 - [Express entry point](../../frontend/server/index.js): inventory read routes,
   reservation route, Socket.IO updates, and periodic release of old reservations.
-- [Database implementation](../../frontend/server/models/database.js) and
-  [existing Compose](../../frontend/docker-compose.yml): **MySQL 8**, not an
+- [Database implementation](../../frontend/server/models/database.js) and the
+  legacy Compose setup: **MySQL 8**, not an
   implemented PostgreSQL backend. PostgreSQL is the planned destination in the
   newer issues.
 - The reservation code already uses transactions and `FOR UPDATE`; it is not just

@@ -16,7 +16,7 @@ EDGE_URL = os.environ.get(
     f"http://127.0.0.1:{os.environ.get('APP_PORT', '3000')}",
 )
 COMPOSE_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "docker-compose.yml"
+    os.path.dirname(os.path.abspath(__file__)), "..", "docker-compose.dev.yml"
 )
 
 # Approved exposure. Changing any of these is a deliberate security decision.
@@ -59,6 +59,21 @@ def compose(*args):
         *args,
     ]
     return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+
+
+def tcp_probe(source, host, port):
+    return compose(
+        "exec",
+        "-T",
+        source,
+        "sh",
+        "-c",
+        'if busybox nc -z -w 2 "$1" "$2"; then echo open; '
+        'else status=$?; [ "$status" -eq 1 ] || exit "$status"; echo closed; fi',
+        "probe",
+        host,
+        str(port),
+    ).strip()
 
 
 def raw_request(path, headers=None):
@@ -259,6 +274,66 @@ class EdgeExposureTests(unittest.TestCase):
     def test_forged_host_is_rejected_by_django(self):
         status, _ = raw_request("/api/v1/health", headers={"Host": "evil.example"})
         self.assertEqual(status, 400)
+
+
+class NetworkIsolationTests(unittest.TestCase):
+    def test_direct_connections_are_limited_to_shared_networks(self):
+        # Confirm the probe works in each source container before using it to deny access.
+        self.assertEqual(tcp_probe("app", "caddy", 80), "open")
+        self.assertEqual(tcp_probe("caddy", "backend", 8000), "open")
+
+        for target, ports, sources in (
+            ("backend", (8000,), ("app",)),
+            ("postgres", (5432,), ("app", "caddy")),
+            # The dev-only inbox UI is intentionally not an isolation boundary.
+            ("mailpit", (1025,), ("app", "caddy")),
+        ):
+            container_id = compose("ps", "-q", target).strip()
+            self.assertTrue(container_id, f"{target} is not running")
+            output = subprocess.check_output(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{json .NetworkSettings.Networks}}",
+                    container_id,
+                ],
+                text=True,
+            )
+            # Probe real addresses, not service names: missing DNS alone is not isolation.
+            addresses = {
+                network[key]
+                for network in json.loads(output).values()
+                for key in ("IPAddress", "GlobalIPv6Address")
+                if network[key]
+            }
+            self.assertTrue(addresses, f"{target} has no network addresses")
+            for source in sources:
+                for address in sorted(addresses):
+                    for port in ports:
+                        with self.subTest(
+                            source=source, target=target, address=address, port=port
+                        ):
+                            self.assertEqual(tcp_probe(source, address, port), "closed")
+
+    def test_django_reaches_mailpit_smtp_and_host_reaches_its_inbox(self):
+        compose(
+            "exec",
+            "-T",
+            "backend",
+            "python",
+            "-c",
+            "import os, smtplib\n"
+            "with smtplib.SMTP(os.environ['EMAIL_HOST'], int(os.environ['EMAIL_PORT']), timeout=5) as smtp:\n"
+            "    code, message = smtp.noop()\n"
+            "    if code != 250:\n"
+            "        raise RuntimeError((code, message))",
+        )
+        mail_port = os.environ.get("MAIL_PORT", "8025")
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{mail_port}/readyz", timeout=5
+        ) as response:
+            self.assertEqual(response.status, 200)
 
 
 if __name__ == "__main__":

@@ -21,10 +21,27 @@ future breaking API can be mounted beside v1 without edge-config changes.
 ## Edge and forwarding boundary
 
 Only Caddy publishes the app/backend web port, bound to localhost in
-development. Webpack Dev Server and Django have no host-published ports; Mailpit's inbox
-has a separate localhost-only port. Isolating services on separate internal
-Compose networks is tracked separately in #96. The public backend
-surface is limited to `/api/*` and `/_allauth/browser/v1/*`; Django admin and
+development. Webpack Dev Server and Django have no host-published ports. The
+[development Compose stack](../../frontend/docker-compose.dev.yml) separates
+direct connections:
+
+| Network | Services | Purpose |
+| --- | --- | --- |
+| `edge` | Webpack Dev Server, Caddy | Serve the frontend; Webpack can still fetch Yarn packages. |
+| `api` (internal) | Caddy, Django | Forward API and account requests to Django. |
+| `data` (internal) | Django, PostgreSQL, Mailpit | Access the database and capture test email. |
+| `inbox` | Mailpit | Publish the test inbox to host loopback. |
+
+Mailpit is for local development and CI only. Production uses its own mail
+configuration; Mailpit is not included in production deployment configuration.
+Docker Desktop can allow containers to reach Mailpit's published web inbox by
+container IP, so the disposable test inbox is not treated as an isolation
+boundary. The
+smoke test still verifies that Webpack and Caddy cannot reach PostgreSQL or
+Mailpit's SMTP listener directly, and that Webpack cannot reach Django.
+These networks limit other direct connections; they do not change which
+requests Caddy forwards. The public backend surface is limited to
+`/api/*` and `/_allauth/browser/v1/*`; Django admin and
 its non-headless account URLs are not routed to Django from the browser.
 The edge smoke test ([`smoke_test.py`](../../frontend/caddy/smoke_test.py))
 holds the approved published ports, Caddy upstreams, and Django prefixes. It
@@ -33,8 +50,8 @@ reachable through Caddy or an unapproved one is, so widening the surface
 requires an explicit change to those lists.
 
 Caddy preserves the browser's `Host` for Django and supplies forwarding
-metadata. Caddy is the trusted edge; Django and Webpack Dev Server are not exposed as
-alternate entry points. Do not configure Caddy to trust arbitrary
+metadata. Caddy is the trusted edge; Django and Webpack Dev Server are not
+exposed as alternate entry points. Do not configure Caddy to trust arbitrary
 client-supplied forwarding headers. In production, trust forwarding metadata
 only from a known upstream proxy, and enable Django's secure-proxy setting only
 when Django can be reached exclusively through the TLS-terminating trusted edge.
