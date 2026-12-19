@@ -1,20 +1,11 @@
 const path = require('path');
-const webpack = require('webpack');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
-const dev = true;
-
-const hmrPlugins = dev ? ['webpack-hot-middleware/client'] : [];
-
-console.log(__dirname);
-console.log(path.join(__dirname, 'client', 'public', 'index.html'));
-
-module.exports = {
-    mode: 'development',
+module.exports = (_env, { mode }) => ({
     context: path.resolve(__dirname),
-    entry: [...hmrPlugins, './client/App.tsx'],
-    devtool: dev ? 'inline-source-map' : undefined,
+    entry: './client/App.tsx',
+    devtool: mode === 'development' ? 'inline-source-map' : false,
     output: {
         path: path.join(__dirname, 'dist'),
         filename: 'bundle.[fullhash].js',
@@ -23,7 +14,6 @@ module.exports = {
         publicPath: '/'
     },
     plugins: [
-        new webpack.HotModuleReplacementPlugin(),
         new HtmlWebpackPlugin({
             template: path.join('client', 'public', 'index.html'), // path.join(__dirname, 'client', 'public', 'index.html'),
             filename: 'index.html',
@@ -70,7 +60,16 @@ module.exports = {
         extensions: ['.tsx', '.ts', '.js'],
     },
     devServer: {
+        host: 'localhost',
+        port: 3000,
         hot: true,
-        historyApiFallBack: true,
+        historyApiFallback: true,
+        client: {
+            webSocketURL: 'auto://0.0.0.0:0/ws',
+        },
+        static: [
+            { directory: path.join(__dirname, 'public'), publicPath: '/public' },
+            { directory: path.join(__dirname, 'public', 'assets'), publicPath: '/assets' },
+        ],
     },
-};
+});

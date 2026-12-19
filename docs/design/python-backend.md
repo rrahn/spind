@@ -131,7 +131,7 @@ Use allauth's headless **browser** interface under `/_allauth/browser/v1/`. The
 React app reaches it **same-origin** through Caddy on port 3000
 ([`Caddyfile`](../../frontend/caddy/Caddyfile)). Caddy forwards only the
 allauth browser API and `/api/*` to Django, with paths unchanged. Other traffic,
-including account callback pages, goes to the Express/Webpack frontend server.
+including account callback pages, goes to Webpack Dev Server.
 See [ADR 0002](../adr/0002-parent-account-security.md) for the security baseline.
 
 1. `GET config` sets a CSRF cookie.
@@ -188,8 +188,9 @@ From the workspace or repository root:
 just up
 ```
 
-This serves the React/Express app on port 3000, Python on 8000, private
-PostgreSQL, and the local email inbox on 8025. Dependencies are installed in the
+This serves the React app and Django API through Caddy on port 3000, and the
+local email inbox on 8025. Webpack Dev Server, Django, and PostgreSQL have no
+host-published ports. Dependencies are installed in the
 Python image; initial migrations run before the development server starts.
 PostgreSQL has a persistent volume.
 

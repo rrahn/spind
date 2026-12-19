@@ -1,6 +1,6 @@
 ## System shape
 
-React SPA (`frontend/client`) is the only UI. Django (`backend/locker_tools/web`) is a headless JSON API: Django Ninja for the domain, django-allauth headless for accounts, PostgreSQL for storage. The browser calls Django **same-origin** through the Caddy edge: `/_allauth/browser/v1/*` and `/api/*`, forwarded unchanged; Django Ninja owns the `/api/v1` prefix. All other browser traffic goes to the Express/Webpack development server. Decisions: `docs/adr/`; API, auth flow and commands: `docs/design/python-backend.md`.
+React SPA (`frontend/client`) is the only UI. Django (`backend/locker_tools/web`) is a headless JSON API: Django Ninja for the domain, django-allauth headless for accounts, PostgreSQL for storage. The browser calls Django **same-origin** through the Caddy edge: `/_allauth/browser/v1/*` and `/api/*`, forwarded unchanged; Django Ninja owns the `/api/v1` prefix. All other browser traffic goes to Webpack Dev Server in development. Decisions: `docs/adr/`; API, auth flow and commands: `docs/design/python-backend.md`.
 
 ## Delivery workflow
 
