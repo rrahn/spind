@@ -22,9 +22,8 @@ future breaking API can be mounted beside v1 without edge-config changes.
 
 Only Caddy publishes the app/backend web port, bound to localhost in
 development. Express and Django have no host-published ports; Mailpit's inbox
-has a separate localhost-only port. Separate Compose networks keep the frontend
-dev server away from Django and data services. Caddy can reach Django but not
-PostgreSQL or Mailpit; the frontend can reach only Caddy. The public backend
+has a separate localhost-only port. Isolating services on separate internal
+Compose networks is tracked separately in #96. The public backend
 surface is limited to `/api/*` and `/_allauth/browser/v1/*`; Django admin and
 its non-headless account URLs are not routed to Django from the browser.
 

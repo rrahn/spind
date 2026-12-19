@@ -1,9 +1,6 @@
 services:
   backend:
     build: ../backend
-    networks:
-      - api
-      - data
     environment:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
@@ -34,8 +31,6 @@ services:
 
   postgres:
     image: postgres:17-alpine
-    networks:
-      - data
     volumes:
       - locker-postgres-data:/var/lib/postgresql/data
     environment:
@@ -52,14 +47,10 @@ services:
     image: axllent/mailpit:v1.27
     ports:
       - 127.0.0.1:${MAIL_PORT:-8025}:8025
-    networks:
-      - data
 
   app:
     build: .
     command: sh -c "yarn install --immutable && yarn run server-dev"
-    networks:
-      - edge
     working_dir: /app
     volumes:
       - ./:/app
@@ -80,9 +71,6 @@ services:
       - 127.0.0.1:${APP_PORT:-3000}:80
     volumes:
       - ./caddy:/etc/caddy:ro
-    networks:
-      - edge
-      - api
     depends_on:
       backend:
         condition: service_healthy
@@ -93,10 +81,3 @@ volumes:
   locker-postgres-data:
   locker-app-node-modules:
   locker-app-yarn-cache:
-
-networks:
-  edge:
-  api:
-    internal: true
-  data:
-    internal: true

@@ -13,7 +13,7 @@ just up
 This builds and starts the Caddy edge, React/Express dev server, Django API,
 PostgreSQL and a local email inbox in the background, waits for readiness, and
 serves the app at http://localhost:3000. Only Caddy is published as the web
-entry point; Django and Express are reachable only inside the Compose networks.
+entry point; Django and Express are reachable only inside the Compose network.
 The first run installs container dependencies and can
 take several minutes. A missing project `.env` is copied from `.env.example`;
 edit it to configure the optional simulator, then run `just up` again.
