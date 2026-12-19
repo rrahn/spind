@@ -6,6 +6,7 @@ import pytest
 from allauth.account.models import EmailAddress
 from django.db import IntegrityError, transaction
 from django.test import Client
+from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
 from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, Placement, Pupil, School, SchoolYear, User
@@ -18,17 +19,30 @@ def post(client, path, data):
 
 
 def hold(client, inventory):
-    return post(client, "/api/holds", {
+    return post(client, "/api/v1/holds", {
         "placement_id": str(inventory["placement"].pk), "locker_id": str(inventory["locker"].pk),
     })
 
 
+class TestApiVersioning:
+    def test_openapi_is_served_under_v1_with_matching_version(self):
+        response = Client().get("/api/v1/openapi.json")
+        assert response.status_code == 200
+        assert response.json()["info"]["version"] == "1"
+        assert reverse("api-v1:health") == "/api/v1/health"
+
+    @pytest.mark.parametrize("path", ["/api/health", "/api/openapi.json", "/api/pupils"])
+    def test_unversioned_paths_do_not_resolve(self, path):
+        with pytest.raises(Resolver404):
+            resolve(path)
+
+
 def test_auth_and_email_required(guardian, inventory):
-    assert Client().get("/api/pupils").status_code == 401
+    assert Client().get("/api/v1/pupils").status_code == 401
     EmailAddress.objects.filter(user=guardian).update(verified=False)
     client = Client()
     client.force_login(guardian)
-    assert client.get("/api/pupils").status_code == 403
+    assert client.get("/api/v1/pupils").status_code == 403
     assert hold(client, inventory).status_code == 403
 
 
@@ -40,58 +54,58 @@ def test_password_and_email_constraints(guardian):
 
 
 def test_pupil_persistence_ownership_and_placement(client, inventory, other_guardian):
-    response = post(client, "/api/pupils", {
+    response = post(client, "/api/v1/pupils", {
         "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
     })
     assert response.status_code == 200
     pupil = Pupil.objects.get(pk=response.json()["id"])
     assert pupil.guardian_id == inventory["pupil"].guardian_id
-    assert client.get("/api/pupils?limit=1&offset=1").json()["count"] == 2
-    response = post(client, f"/api/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)})
+    assert client.get("/api/v1/pupils?limit=1&offset=1").json()["count"] == 2
+    response = post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)})
     assert response.status_code == 200
     assert Placement.objects.get(pk=response.json()["id"]).school_year_id == inventory["year"].pk
-    assert post(client, f"/api/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 409
+    assert post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 409
     other = Client()
     other.force_login(other_guardian)
-    assert other.get("/api/pupils").json() == {"items": [], "count": 0}
-    assert post(other, f"/api/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 404
+    assert other.get("/api/v1/pupils").json() == {"items": [], "count": 0}
+    assert post(other, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 404
 
 
 def test_inventory_uuid_and_staff_gate(client, inventory, guardian):
-    response = client.get(f"/api/inventory/{inventory['school'].pk}")
+    response = client.get(f"/api/v1/inventory/{inventory['school'].pk}")
     assert response.status_code == 200
     data = response.json()
     assert UUID(data["lockers"][0]["id"]) == inventory["locker"].pk
     assert "vendor_lock_id" not in data["lockers"][0]
     assert data["classes"][0]["classroom"] == str(inventory["room"].pk)
-    assert post(client, "/api/schools", {"name": "Another", "slug": "another"}).status_code == 403
+    assert post(client, "/api/v1/schools", {"name": "Another", "slug": "another"}).status_code == 403
     guardian.is_staff = True
     guardian.save()
-    assert post(client, "/api/schools", {"name": "Another", "slug": "another"}).status_code == 200
-    assert post(client, "/api/schools", {"name": "Another", "slug": "another"}).status_code == 409
+    assert post(client, "/api/v1/schools", {"name": "Another", "slug": "another"}).status_code == 200
+    assert post(client, "/api/v1/schools", {"name": "Another", "slug": "another"}).status_code == 409
 
 
 def test_staff_inventory_creation_and_management(client, inventory, guardian):
     guardian.is_staff = True
     guardian.save()
-    floor = post(client, "/api/floors", {"school_id": str(inventory["school"].pk), "label": "Upper", "level": 1})
+    floor = post(client, "/api/v1/floors", {"school_id": str(inventory["school"].pk), "label": "Upper", "level": 1})
     assert floor.status_code == 200
-    room = post(client, "/api/classrooms", {"floor_id": floor.json()["id"], "label": "202"})
+    room = post(client, "/api/v1/classrooms", {"floor_id": floor.json()["id"], "label": "202"})
     assert room.status_code == 200
-    group = post(client, "/api/classes", {"school_year_id": str(inventory["year"].pk), "classroom_id": room.json()["id"], "label": "7B"})
+    group = post(client, "/api/v1/classes", {"school_year_id": str(inventory["year"].pk), "classroom_id": room.json()["id"], "label": "7B"})
     assert group.status_code == 200
-    unit = post(client, "/api/locker-units", {"floor_id": floor.json()["id"], "number": 1})
+    unit = post(client, "/api/v1/locker-units", {"floor_id": floor.json()["id"], "number": 1})
     assert unit.status_code == 200
-    locker = post(client, "/api/lockers", {"unit_id": unit.json()["id"], "compartment": 1})
+    locker = post(client, "/api/v1/lockers", {"unit_id": unit.json()["id"], "compartment": 1})
     assert locker.status_code == 200
-    response = client.patch(f"/api/classes/{inventory['group'].pk}/classroom", data=json.dumps({"classroom_id": room.json()["id"]}), content_type="application/json")
+    response = client.patch(f"/api/v1/classes/{inventory['group'].pk}/classroom", data=json.dumps({"classroom_id": room.json()["id"]}), content_type="application/json")
     assert response.status_code == 200
     inventory["group"].refresh_from_db()
     assert str(inventory["group"].classroom_id) == room.json()["id"]
-    response = client.patch(f"/api/school-years/{inventory['year'].pk}/booking-window", data=json.dumps({"enabled": False}), content_type="application/json")
+    response = client.patch(f"/api/v1/school-years/{inventory['year'].pk}/booking-window", data=json.dumps({"enabled": False}), content_type="application/json")
     assert response.status_code == 200
     assert hold(client, inventory).status_code == 409
-    assert client.patch(f"/api/lockers/{inventory['locker'].pk}/condition", data=json.dumps({"serviceable": False}), content_type="application/json").status_code == 200
+    assert client.patch(f"/api/v1/lockers/{inventory['locker'].pk}/condition", data=json.dumps({"serviceable": False}), content_type="application/json").status_code == 200
     inventory["locker"].refresh_from_db()
     assert not inventory["locker"].serviceable
 
@@ -106,10 +120,10 @@ def test_staff_year_validation(client, inventory, guardian):
         "booking_opens": now.isoformat(),
         "price_cents": 2200,
     }
-    assert post(client, "/api/school-years", payload).status_code == 200
-    assert post(client, "/api/school-years", {**payload, "label": "overlap"}).status_code == 409
-    assert post(client, "/api/school-years", {**payload, "access_ends": "2028-07-01"}).status_code == 422
-    assert post(client, "/api/school-years", {**payload, "booking_opens": "2028-01-01T10:00:00"}).status_code == 422
+    assert post(client, "/api/v1/school-years", payload).status_code == 200
+    assert post(client, "/api/v1/school-years", {**payload, "label": "overlap"}).status_code == 409
+    assert post(client, "/api/v1/school-years", {**payload, "access_ends": "2028-07-01"}).status_code == 422
+    assert post(client, "/api/v1/school-years", {**payload, "booking_opens": "2028-01-01T10:00:00"}).status_code == 422
 
 
 def test_only_one_released_year_per_school(client, inventory, guardian):
@@ -121,11 +135,11 @@ def test_only_one_released_year_per_school(client, inventory, guardian):
     )
 
     def window(year, enabled):
-        path = f"/api/school-years/{year.pk}/booking-window"
+        path = f"/api/v1/school-years/{year.pk}/booking-window"
         return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
 
     assert window(next_year, True).status_code == 409
-    assert post(client, "/api/school-years", {
+    assert post(client, "/api/v1/school-years", {
         "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
         "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
     }).status_code == 409
@@ -143,18 +157,18 @@ def test_hold_shape_duration_retry_and_release(client, inventory):
     stored = Hold.objects.get(pk=data["id"])
     assert abs((stored.expires_at - stored.created_at).total_seconds() - 1800) < 1
     assert hold(client, inventory).json() == data
-    assert client.get("/api/holds").json()["items"][0] == data
-    released = post(client, f"/api/holds/{stored.pk}/release", {})
+    assert client.get("/api/v1/holds").json()["items"][0] == data
+    released = post(client, f"/api/v1/holds/{stored.pk}/release", {})
     assert released.status_code == 200
     assert released.json()["status"] == "released"
-    assert post(client, f"/api/holds/{stored.pk}/release", {}).json()["status"] == "released"
+    assert post(client, f"/api/v1/holds/{stored.pk}/release", {}).json()["status"] == "released"
     assert hold(client, inventory).json()["id"] != data["id"]
 
 
 def test_expired_hold_reclaimed(client, inventory):
     data = hold(client, inventory).json()
     Hold.objects.filter(pk=data["id"]).update(expires_at=timezone.now() - timedelta(seconds=1))
-    assert client.get("/api/holds").json()["items"][0]["status"] == "expired"
+    assert client.get("/api/v1/holds").json()["items"][0]["status"] == "expired"
     replacement = hold(client, inventory)
     assert replacement.status_code == 200
     assert replacement.json()["id"] != data["id"]
@@ -166,8 +180,8 @@ def test_ownership_closed_window_and_serviceability(client, inventory, other_gua
     other.force_login(other_guardian)
     assert hold(other, inventory).status_code == 404
     created = hold(client, inventory).json()
-    assert post(other, f"/api/holds/{created['id']}/release", {}).status_code == 404
-    post(client, f"/api/holds/{created['id']}/release", {})
+    assert post(other, f"/api/v1/holds/{created['id']}/release", {}).status_code == 404
+    post(client, f"/api/v1/holds/{created['id']}/release", {})
     year = inventory["year"]
     year.booking_enabled = False
     year.save()
@@ -185,8 +199,8 @@ def test_ownership_closed_window_and_serviceability(client, inventory, other_gua
 def test_cross_school_validation(client, inventory):
     school = School.objects.create(name="Other school", slug="other")
     pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=school, first_name="Other", last_name="Child")
-    assert post(client, f"/api/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 422
-    assert post(client, "/api/holds", {"placement_id": str(uuid4()), "locker_id": str(inventory["locker"].pk)}).status_code == 404
+    assert post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 422
+    assert post(client, "/api/v1/holds", {"placement_id": str(uuid4()), "locker_id": str(inventory["locker"].pk)}).status_code == 404
 
 
 def test_database_claim_and_placement_constraints(client, inventory):
@@ -213,8 +227,8 @@ def test_database_claim_and_placement_constraints(client, inventory):
 
 
 def test_no_payment_confirmation_endpoint(client, inventory):
-    assert client.get("/api/bookings").json() == {"items": [], "count": 0}
-    assert post(client, "/api/bookings", {"paid": True}).status_code == 405
+    assert client.get("/api/v1/bookings").json() == {"items": [], "count": 0}
+    assert post(client, "/api/v1/bookings", {"paid": True}).status_code == 405
     assert not Booking.objects.exists()
 
 
@@ -225,7 +239,7 @@ def test_csrf_enforced(guardian, inventory):
     assert client.get("/_allauth/browser/v1/config").status_code == 200
     assert "csrftoken" in client.cookies
     response = client.post(
-        "/api/holds",
+        "/api/v1/holds",
         data=json.dumps({"placement_id": str(inventory["placement"].pk), "locker_id": str(inventory["locker"].pk)}),
         content_type="application/json",
         HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,

@@ -1,4 +1,4 @@
-// Guardian portal data from the Django Ninja API, reached same-origin via the Express proxy (/api/v1 → /api).
+// Guardian portal data from the Django Ninja API, reached same-origin via the Express proxy.
 
 export type Child = { id: string; first_name: string; last_name: string; class_label: string | null; classroom: string | null; can_book: boolean };
 export type BookingStatus = 'confirmed' | 'cancelled' | 'ended';

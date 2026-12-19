@@ -2,17 +2,16 @@ const http = require('http');
 
 // Same-origin bridge to Django: the browser only talks to this server, so session
 // and CSRF cookies stay first-party and no CORS is needed. The Host header is kept
-// so Django's CSRF origin check sees the browser-facing origin.
-// `/api/v1/*` maps to Django's `/api/*`.
+// so Django's CSRF origin check sees the browser-facing origin. Paths are
+// forwarded unchanged: Django owns the `/api/v1` version prefix.
 function djangoProxy(target) {
     const upstream = new URL(target);
     return (req, res) => {
-        const path = req.originalUrl.replace(/^\/api\/v1(?=\/|\?|$)/, '/api');
         const forwarded = http.request({
             hostname: upstream.hostname,
             port: upstream.port,
             method: req.method,
-            path,
+            path: req.originalUrl,
             headers: { ...req.headers, 'x-forwarded-proto': req.protocol },
         }, upstreamRes => {
             res.writeHead(upstreamRes.statusCode, upstreamRes.headers);

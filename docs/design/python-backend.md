@@ -70,20 +70,20 @@ fulfillment workflow, and are intentionally not editable through generic admin.
 
 ## Available Python REST interface
 
-OpenAPI: `http://localhost:8000/api/openapi.json`; interactive docs:
-`http://localhost:8000/api/docs`.
+OpenAPI: `http://localhost:8000/api/v1/openapi.json`; interactive docs:
+`http://localhost:8000/api/v1/docs`.
 
 | Access | Operations |
 |---|---|
-| Public | `GET /api/health` (checks PostgreSQL) |
-| Authenticated | `GET /api/schools`, `GET /api/inventory/{schoolId}` |
+| Public | `GET /api/v1/health` (checks PostgreSQL) |
+| Authenticated | `GET /api/v1/schools`, `GET /api/v1/inventory/{schoolId}` |
 | Staff | Create schools, school years, floors, classrooms, classes, locker units and lockers through matching collection endpoints |
-| Staff | `PATCH /api/school-years/{id}/booking-window` with `{"enabled": true/false}` |
-| Staff | `PATCH /api/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
-| Staff | `PATCH /api/lockers/{id}/condition` with `{"serviceable": true/false}` |
+| Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` |
+| Staff | `PATCH /api/v1/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
+| Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | Create/list own pupils; create/list their school-year placements |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
-| Verified guardian | `GET /api/overview`: own children, current and past bookings, and the booking release of the guardian school |
+| Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
 
 Exact payloads and response schemas are in OpenAPI. Staff creates return the new
 UUID. Collection reads for pupils, holds, bookings and support return
@@ -102,9 +102,9 @@ staff recovery operations need explicit policies before endpoints are added.
 
 ### Exclusive holds
 
-`POST /api/holds` takes `{"placement_id": "UUID", "locker_id": "UUID"}`.
+`POST /api/v1/holds` takes `{"placement_id": "UUID", "locker_id": "UUID"}`.
 It returns the hold UUID, locker/placement/year UUIDs, status and absolute expiry.
-Release through `POST /api/holds/{id}/release` with an empty object.
+Release through `POST /api/v1/holds/{id}/release` with an empty object.
 
 - Selection expires exactly 30 minutes after the database-clock selection time.
   Retrying the same pupil/locker returns the existing hold without extending it.
@@ -129,7 +129,7 @@ Release through `POST /api/holds/{id}/release` with an empty object.
 Use allauth's headless **browser** interface under `/_allauth/browser/v1/`. The
 React app reaches it **same-origin** through the Express proxy on port 3000
 ([`djangoProxy.js`](../../frontend/server/djangoProxy.js)); the Django domain API
-is proxied as `/api/v1/*` → Django `/api/*`.
+is mounted by Django Ninja at `/api/v1/*` and proxied with unchanged paths.
 See [ADR 0002](../adr/0002-parent-account-security.md) for the security baseline.
 
 1. `GET config` sets a CSRF cookie.
