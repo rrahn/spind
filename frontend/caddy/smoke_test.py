@@ -20,15 +20,17 @@ COMPOSE_FILE = os.path.join(
 )
 
 # Approved exposure. Changing any of these is a deliberate security decision.
-EXPOSED_DJANGO_PREFIXES = ("/api/v1/", "/_allauth/browser/v1/")
 PUBLISHED_PORTS = {("caddy", 80), ("mailpit", 8025)}
 CADDY_UPSTREAMS = {"backend:8000", "app:3000"}
 
-# Prints every Django URL pattern as a probe path; dynamic parts become sample values.
+# URL includes are prefixes, not endpoints. Probe their children instead.
 LIST_DJANGO_ROUTES = r"""
 import json, re
 from django.urls import URLResolver, get_resolver
 from django.urls.resolvers import RoutePattern
+from locker_tools.web.urls import internal_urlpatterns, public_urlpatterns
+
+assert get_resolver().url_patterns == public_urlpatterns + internal_urlpatterns, "Unclassified Django URLs"
 SAMPLES = {"int": "1", "uuid": "00000000-0000-0000-0000-000000000000"}
 def fragment(pattern):
     if isinstance(pattern, RoutePattern):
@@ -40,11 +42,13 @@ def walk(patterns, prefix):
     for entry in patterns:
         part, complete = fragment(entry.pattern)
         if isinstance(entry, URLResolver) and complete:
-            yield prefix + part
             yield from walk(entry.url_patterns, prefix + part)
         else:
             yield prefix + part
-print(json.dumps(sorted(set(walk(get_resolver().url_patterns, "/")))))
+print(json.dumps({
+    "public": sorted(set(walk(public_urlpatterns, "/"))),
+    "internal": sorted(set(walk(internal_urlpatterns, "/"))),
+}))
 """
 
 
@@ -242,18 +246,18 @@ class EdgeExposureTests(unittest.TestCase):
             "--no-sync",
             "locker-web",
             "shell",
+            "-v",
+            "0",
             "-c",
             LIST_DJANGO_ROUTES,
         )
-        routes = json.loads(output.strip().splitlines()[-1])
-        self.assertTrue(
-            any(route.startswith(EXPOSED_DJANGO_PREFIXES) for route in routes)
-        )
-        for route in routes:
-            exposed = route.startswith(EXPOSED_DJANGO_PREFIXES)
-            with self.subTest(route=route, exposed=exposed):
-                _, headers = raw_request(route)
-                self.assertEqual(served_by_django(headers), exposed)
+        routes = json.loads(output)
+        for group, exposed in (("public", True), ("internal", False)):
+            self.assertTrue(routes[group], f"No {group} Django routes discovered")
+            for route in routes[group]:
+                with self.subTest(route=route, group=group):
+                    _, headers = raw_request(route)
+                    self.assertEqual(served_by_django(headers), exposed)
 
     def test_path_tricks_do_not_reach_unapproved_django_pages(self):
         for path in (

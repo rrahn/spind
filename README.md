@@ -44,9 +44,9 @@ pytest suite (including the simulator) against a temporary PostgreSQL database,
 the frontend client tests and build, and starts the Compose stack to smoke-test
 API/account routing, CSRF, SPA deep links, assets, and the hot-reload WebSocket
 through Caddy. The same smoke test fails on unapproved exposure: extra
-published ports, extra Caddy upstreams, or any Django route outside the
-approved prefixes being reachable through Caddy. It also checks that Webpack
-and Caddy cannot connect directly to PostgreSQL or Mailpit's SMTP listener,
+published ports, extra Caddy upstreams, or a mismatch between Caddy routing and
+Django's declared browser-facing and internal routes. It also checks that
+Webpack and Caddy cannot connect directly to PostgreSQL or Mailpit's SMTP listener,
 that Webpack cannot connect directly to Django, and that Django and the host
 can still use Mailpit. The development inbox UI is intentionally not isolated
 from containers by IP; it holds disposable local/CI test email only.
