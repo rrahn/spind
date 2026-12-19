@@ -11,12 +11,12 @@ just up
 ```
 
 This builds and starts the Caddy edge, Webpack Dev Server, Django API,
-PostgreSQL and a local email inbox in the background, waits for readiness, and
-serves the app at http://localhost:3000. Only Caddy is published as the web
-entry point; Django and Webpack Dev Server are reachable only inside the Compose network.
-The first run installs container dependencies and can
-take several minutes. A missing project `.env` is copied from `.env.example`;
-edit it to configure the optional simulator, then run `just up` again.
+PostgreSQL and the Mailpit test inbox in the background, waits for readiness,
+and serves the app at http://localhost:3000. Only Caddy is published as the web
+entry point; Django and Webpack Dev Server have no published host ports. The
+first run installs container dependencies and can take several minutes. A
+missing project `.env` is copied from `.env.example`; edit it to configure the
+optional simulator, then run `just up` again.
 
 ```sh
 just status  # Show container health
@@ -25,9 +25,11 @@ just down    # Stop containers; database and dependency volumes are retained
 ```
 
 Database storage is persistent. The database has no published host port, and
-the app is bound to localhost. This is the development stack, not a
-production deployment. If startup fails, inspect
-`just logs`; do not delete volumes to resolve routine startup errors.
+the app is bound to localhost. The
+[development Compose file](frontend/docker-compose.dev.yml) is used locally and
+in CI, not in production. Mailpit captures test mail at http://localhost:8025
+and is not part of a production deployment. If startup fails, inspect the logs
+with `just logs`. Do not delete volumes to resolve routine startup errors.
 
 The parent-workspace `justfile` delegates to this project's tracked task runner.
 
@@ -43,4 +45,9 @@ the frontend client tests and build, and starts the Compose stack to smoke-test
 API/account routing, CSRF, SPA deep links, assets, and the hot-reload WebSocket
 through Caddy. The same smoke test fails on unapproved exposure: extra
 published ports, extra Caddy upstreams, or any Django route outside the
-approved prefixes being reachable through Caddy. Browser signup tests are not yet automated.
+approved prefixes being reachable through Caddy. It also checks that Webpack
+and Caddy cannot connect directly to PostgreSQL or Mailpit's SMTP listener,
+that Webpack cannot connect directly to Django, and that Django and the host
+can still use Mailpit. The development inbox UI is intentionally not isolated
+from containers by IP; it holds disposable local/CI test email only.
+Browser signup tests are not yet automated.
