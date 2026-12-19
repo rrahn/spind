@@ -173,14 +173,15 @@ class EdgeExposureTests(unittest.TestCase):
             if output.startswith("[")
             else [json.loads(line) for line in output.splitlines()]
         )
-        published = {
+        published = [
             (container["Service"], publisher["TargetPort"], publisher["URL"])
             for container in containers
             for publisher in container.get("Publishers") or []
             if publisher.get("PublishedPort")
-        }
-        self.assertEqual(
-            {(service, port) for service, port, _ in published}, PUBLISHED_PORTS
+        ]
+        # A list, not a set: a second host port for the same service must fail.
+        self.assertCountEqual(
+            [(service, port) for service, port, _ in published], PUBLISHED_PORTS
         )
         for service, port, address in published:
             with self.subTest(service=service, port=port):
