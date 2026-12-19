@@ -48,7 +48,7 @@ lint:
 up: env
     env -u DJANGO_SECRET_KEY docker compose --env-file .env -f {{frontend_dir}}/docker-compose.yml up --build --wait --wait-timeout 600
     @echo "Locker app: http://localhost:${APP_PORT:-3000} (parent signup: /registrieren)"
-    @echo "Python API: http://localhost:${BACKEND_PORT:-8000}/api/docs"
+    @echo "Python API: http://localhost:${BACKEND_PORT:-8000}/api/v1/docs"
     @echo "Local email inbox: http://localhost:${MAIL_PORT:-8025}"
 
 # Stop the local stack.

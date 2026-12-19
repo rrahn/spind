@@ -59,7 +59,7 @@ def test_signup_code_verification_logs_in_pending_session():
     client = Client(enforce_csrf_checks=True)
     email = "new-parent@example.invalid"
     assert signup(client, email).status_code == 401
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
     assert len(mail.outbox) == 1
     code = verification_code(mail.outbox[0])
     assert send(client, "auth/email/verify", {"key": wrong_code(code)}).status_code == 400
@@ -67,11 +67,11 @@ def test_signup_code_verification_logs_in_pending_session():
     assert response.status_code == 200
     assert response.json()["data"]["user"]["display"] == "Mila"
     assert EmailAddress.objects.get(email=email).verified
-    assert client.get("/api/pupils").status_code == 200
+    assert client.get("/api/v1/pupils").status_code == 200
     assert client.delete("/_allauth/browser/v1/auth/session", HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value).status_code == 401
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
     assert send(client, "auth/login", {"email": email, "password": "Strong-synthetic-password-925!"}).status_code == 200
-    assert client.get("/api/pupils").status_code == 200
+    assert client.get("/api/v1/pupils").status_code == 200
 
 
 def test_six_digit_code_is_invalidated_after_three_wrong_attempts():
@@ -82,7 +82,7 @@ def test_six_digit_code_is_invalidated_after_three_wrong_attempts():
     assert statuses[:2] == [400, 400]
     assert send(client, "auth/email/verify", {"key": code}).status_code != 200
     assert not EmailAddress.objects.get(email="guess@example.invalid").verified
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
 
 
 def test_code_from_another_session_cannot_verify_or_log_in():
@@ -90,7 +90,7 @@ def test_code_from_another_session_cannot_verify_or_log_in():
     attacker = Client(enforce_csrf_checks=True)
     assert send(attacker, "auth/email/verify", {"key": verification_code(mail.outbox[0])}).status_code == 409
     assert not EmailAddress.objects.get(email="victim@example.invalid").verified
-    assert attacker.get("/api/pupils").status_code == 401
+    assert attacker.get("/api/v1/pupils").status_code == 401
 
 
 def test_duplicate_signup_does_not_reveal_existing_account(guardian):
@@ -158,10 +158,10 @@ def test_login_rotates_session_and_csrf_and_logout_ends_it(guardian):
     assert not SessionStore().exists(planted.session_key)
     new_csrf = client.cookies["csrftoken"].value
     assert new_csrf != old_csrf
-    assert client.get("/api/pupils").status_code == 200
+    assert client.get("/api/v1/pupils").status_code == 200
     assert client.delete("/_allauth/browser/v1/auth/session", HTTP_X_CSRFTOKEN=old_csrf).status_code == 403
     assert client.delete("/_allauth/browser/v1/auth/session", HTTP_X_CSRFTOKEN=new_csrf).status_code == 401
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
     assert client.get("/_allauth/browser/v1/auth/session").status_code == 401
 
 
@@ -179,7 +179,7 @@ def test_repeated_failed_logins_are_rate_limited_even_for_the_right_password(gua
     locked = login(client, guardian.email, "Correct-test-password-523!")
     assert locked.status_code == 400
     assert [e["code"] for e in locked.json()["errors"]] == ["too_many_login_attempts"]
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
 
 
 def test_unverified_guardian_login_is_led_into_code_verification():
@@ -189,7 +189,7 @@ def test_unverified_guardian_login_is_led_into_code_verification():
     response = login(client, user.email, "Correct-test-password-523!")
     assert response.status_code == 401
     assert [f["id"] for f in response.json()["data"]["flows"] if f.get("is_pending")] == ["verify_email"]
-    assert client.get("/api/pupils").status_code == 401
+    assert client.get("/api/v1/pupils").status_code == 401
     assert send(client, "auth/email/verify", {"key": verification_code(mail.outbox[-1])}).status_code == 200
     assert EmailAddress.objects.get(user=user).verified
-    assert client.get("/api/pupils").status_code == 200
+    assert client.get("/api/v1/pupils").status_code == 200

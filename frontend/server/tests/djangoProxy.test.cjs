@@ -8,7 +8,7 @@ function listen(server) {
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 }
 
-test('forwards auth and versioned API calls with body, host and cookies intact', async () => {
+test('forwards auth and versioned API calls unchanged with body, host and cookies intact', async () => {
     const seen = [];
     const django = http.createServer((req, res) => {
         let body = '';
@@ -36,7 +36,7 @@ test('forwards auth and versioned API calls with body, host and cookies intact',
         assert.deepEqual(await legacy.json(), ['legacy']);
         assert.deepEqual(seen, [
             { method: 'POST', url: '/_allauth/browser/v1/auth/signup', host: `127.0.0.1:${port}`, csrf: 't0ken', body: '{"email":"a@example.invalid"}' },
-            { method: 'GET', url: '/api/pupils?limit=5', host: `127.0.0.1:${port}`, csrf: undefined, body: '' },
+            { method: 'GET', url: '/api/v1/pupils?limit=5', host: `127.0.0.1:${port}`, csrf: undefined, body: '' },
         ]);
     } finally {
         frontend.close();

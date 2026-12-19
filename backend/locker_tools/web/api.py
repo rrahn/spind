@@ -18,7 +18,7 @@ from .booking.overview import guardian_overview
 from .booking.services import acquire_hold, database_now, release_hold, verified_guardian
 from .ras_simulator.api import router as ras_simulator_router
 
-api = NinjaAPI(title="School locker Python API", version="1.0.0", auth=django_auth)
+api = NinjaAPI(title="School locker Python API", version="1", urls_namespace="api-v1", auth=django_auth)
 api.add_router("/ras-simulator", ras_simulator_router)
 
 

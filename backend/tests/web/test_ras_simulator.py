@@ -28,7 +28,7 @@ def simulator(settings):
 
 
 def request_code(uid, **headers):
-    return Client().post(f"/api/ras-simulator/locks/{uid}/code", **headers)
+    return Client().post(f"/api/v1/ras-simulator/locks/{uid}/code", **headers)
 
 
 class TestConfiguration:
@@ -39,7 +39,7 @@ class TestConfiguration:
         settings.RAS_SIMULATOR_ENABLED = False
         self.ready()
         assert request_code("locker-1", **AUTH).status_code == 404
-        assert Client().get("/api/ras-simulator/locks/locker-1/code", **AUTH).status_code == 404
+        assert Client().get("/api/v1/ras-simulator/locks/locker-1/code", **AUTH).status_code == 404
 
     def test_rejects_short_token(self, simulator):
         simulator.RAS_SIMULATOR_TOKEN = "short"
@@ -71,11 +71,11 @@ class TestEndpointContract:
         assert response.json()["code"] == "INVALID_LOCKER_UID"
 
     def test_only_post_is_allowed(self, simulator):
-        assert Client().get("/api/ras-simulator/locks/locker-1/code", **AUTH).status_code == 405
+        assert Client().get("/api/v1/ras-simulator/locks/locker-1/code", **AUTH).status_code == 405
 
     @pytest.mark.parametrize("path", ["allocations", "rotate", "reveal"])
     def test_removed_endpoints_stay_absent(self, simulator, path):
-        assert Client().post(f"/api/ras-simulator/locks/locker-1/{path}", **AUTH).status_code == 404
+        assert Client().post(f"/api/v1/ras-simulator/locks/locker-1/{path}", **AUTH).status_code == 404
 
     def test_success_shape_and_headers(self, simulator):
         uid = str(uuid4())

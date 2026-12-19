@@ -8,12 +8,11 @@ it is not connected to bookings or the locker inventory.
 ## Contract
 
 ```http
-POST /api/ras-simulator/locks/{lockerUid}/code
+POST /api/v1/ras-simulator/locks/{lockerUid}/code
 Authorization: Bearer <simulator-token>
 ```
 
-Through the app server (port 3000) the same endpoint is reachable as
-`/api/v1/ras-simulator/locks/{lockerUid}/code` via the Django proxy.
+Through the app server (port 3000) the same path is reachable via the Django proxy.
 
 No request body, booking reference, dates or allocation ID is required.
 
@@ -64,7 +63,7 @@ Start the local stack with `just up`, then (export the token in your shell first
 ```sh
 curl --fail-with-body --request POST \
   --header "Authorization: Bearer $RAS_SIMULATOR_TOKEN" \
-  http://localhost:8000/api/ras-simulator/locks/f70e2490-794c-478e-a82d-9908a120fe37/code
+  http://localhost:8000/api/v1/ras-simulator/locks/f70e2490-794c-478e-a82d-9908a120fe37/code
 ```
 
 The simulator is disabled by default. When enabled, Django refuses to start
