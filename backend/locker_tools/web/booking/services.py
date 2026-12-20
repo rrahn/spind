@@ -36,6 +36,8 @@ def acquire_hold(user, pupil_id, locker_id):
         raise HttpError(409, "This locker is out of service.")
     slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=year)
     slot = LockerSlot.objects.select_for_update().get(pk=slot.pk)
+    # Waiting for the record locks can cross a hold's deadline, so expiry uses the clock after locking.
+    now = database_now()
     Hold.objects.filter(slot__school_year=year, status=Hold.Status.ACTIVE, expires_at__lte=now).update(status=Hold.Status.EXPIRED)
     if Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists():
         raise HttpError(409, "This locker is already booked. Choose another locker.")

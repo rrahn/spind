@@ -106,3 +106,32 @@ def test_hold_does_not_deadlock_with_a_placement_for_the_same_pupil(inventory, g
     with ThreadPoolExecutor(max_workers=2) as executor:
         placed, held = executor.submit(place), executor.submit(claim)
         assert (placed.result(timeout=30), held.result(timeout=30)) == ("placed", "7A")
+
+
+def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, guardian):
+    expiring = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
+    Hold.objects.filter(pk=expiring.pk).update(expires_at=timezone.now() + timedelta(seconds=1))
+    pupil_locked = Event()
+
+    def block_pupil():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                Pupil.objects.select_for_update().get(pk=inventory["pupil"].pk)
+                pupil_locked.set()
+                time.sleep(2)
+        finally:
+            connection.close()
+
+    def retry():
+        close_old_connections()
+        try:
+            pupil_locked.wait(timeout=10)
+            return acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk).pk
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        executor.submit(block_pupil)
+        assert executor.submit(retry).result(timeout=30) != expiring.pk
+    assert Hold.objects.get(pk=expiring.pk).status == Hold.Status.EXPIRED
