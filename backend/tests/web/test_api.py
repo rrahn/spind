@@ -133,6 +133,18 @@ class TestPupilClass:
 
 
 class TestGuardianPupilClassOptions:
+    def test_year_that_has_ended_is_not_offered(self, client, inventory):
+        today = timezone.localdate()
+        ended = inventory["year"]
+        ended.access_starts = today - timedelta(days=400)
+        ended.access_ends = today - timedelta(days=35)
+        ended.save()
+
+        response = client.get("/api/v1/pupil-class-options")
+
+        assert response.status_code == 200
+        assert response.json() == []
+
     def test_before_next_year_release_offers_current_and_configured_upcoming_years(self, client, inventory):
         today = timezone.localdate()
         current = inventory["year"]

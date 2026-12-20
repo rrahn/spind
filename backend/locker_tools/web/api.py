@@ -440,8 +440,10 @@ def add_placement(request, pupil_id: UUID, payload: PlacementIn):
         if pupil.school_id != group.school_year.school_id:
             raise HttpError(422, "Pupil and class must belong to the same school.")
         placement = create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
-        pupil.current_class = group
-        pupil.save(update_fields=["current_class"])
+        current = pupil.current_class
+        if current is None or group.school_year.access_starts >= current.school_year.access_starts:
+            pupil.current_class = group
+            pupil.save(update_fields=["current_class"])
         return placement
 
 

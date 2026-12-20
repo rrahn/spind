@@ -62,7 +62,7 @@ export default function AddChildDialog({ onAdded }: { onAdded: () => void }) {
 
     const classes = years?.find(year => year.id === form.year_id)?.classes ?? [];
     return <>
-        <button type="button" className="pp-primary pp-add-child" onClick={open}>Kind hinzufügen</button>
+        <button type="button" className="pp-primary pp-add-child" onClick={open} disabled={submitting}>Kind hinzufügen</button>
         <dialog ref={dialog} className="pp-dialog" aria-labelledby="pp-add-child-heading">
             <form onSubmit={submit}>
                 <h2 id="pp-add-child-heading">Kind hinzufügen</h2>

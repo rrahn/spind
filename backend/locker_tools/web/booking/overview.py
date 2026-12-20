@@ -46,7 +46,7 @@ def selectable_school_years(school, now):
 
     today = now.date()
     current = (
-        SchoolYear.objects.filter(school=school, access_starts__lte=today)
+        SchoolYear.objects.filter(school=school, access_starts__lte=today, access_ends__gt=today)
         .order_by("-access_starts").first()
     )
     upcoming = (
