@@ -40,10 +40,28 @@ test:
 test-tools:
     cd {{backend_dir}} && uv run pytest --ignore=tests/web
 
-# Lint the backend (ruff) and the frontend (eslint).
+# The contract every change must fulfil: lint, type-check and all tests pass. Needs only Docker and uv.
+check: lint typecheck test-client test-db
+
+# Lint the backend (pinned ruff) and the frontend (eslint).
 lint:
-    cd {{backend_dir}} && uvx ruff check .
-    cd {{frontend_dir}} && yarn eslint .
+    cd {{backend_dir}} && uv run ruff check .
+    just _frontend "yarn lint"
+
+# Type-check the frontend, including its tests.
+typecheck:
+    just _frontend "yarn typecheck"
+
+# Run the frontend API client tests.
+test-client:
+    just _frontend "yarn test:client"
+
+# Run a yarn command in the frontend image with locked dependencies; node_modules lives in a Docker volume, not on the host.
+_frontend command:
+    docker build -q -t spind-frontend-tools {{frontend_dir}} >/dev/null
+    docker run --rm -v "{{justfile_directory()}}/{{frontend_dir}}:/app" -v spind-frontend-tools-node-modules:/app/node_modules \
+        -v spind-frontend-tools-yarn-cache:/root/.yarn -e YARN_INSTALL_STATE_PATH=/app/node_modules/.yarn-state.gz -w /app spind-frontend-tools \
+        sh -c 'yarn install --immutable >/dev/null && {{command}}'
 
 # Start the local stack via docker compose (see .env.example for side-by-side worktree ports).
 up: env

@@ -8,6 +8,8 @@
     "test:edge": "python3 caddy/smoke_test.py",
     "test:browser": "playwright test caddy/guardian-auth.spec.mts --browser=chromium",
     "test:client": "node --test client/api/*.test.mts",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
     "dev": "yarn run storybook & yarn run dev:app",
     "build": "webpack --mode production && node -e \"require('node:fs').cpSync('public', 'dist/public', { recursive: true }); require('node:fs').cpSync('public/assets', 'dist/assets', { recursive: true })\"",
     "storybook": "storybook dev -p 6006 --disable-telemetry",
