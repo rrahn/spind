@@ -5,7 +5,6 @@ from django.apps import apps
 
 from locker_tools.web.booking import models
 
-
 PUBLIC_MODELS = {
     "AccessCredential": "access_credential",
     "Booking": "booking",

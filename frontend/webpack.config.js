@@ -40,6 +40,7 @@ module.exports = (_env, { mode }) => ({
                 use: {
                     loader: 'ts-loader',
                     options: {
+                        configFile: 'tsconfig.build.json',
                         onlyCompileBundledFiles: true,
                     },
                 },

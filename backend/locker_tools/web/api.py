@@ -11,8 +11,18 @@ from ninja.security import django_auth
 from pydantic import Field
 
 from .booking.models import (
-    Booking, ClassGroup, Classroom, Floor, Hold, Locker, LockerUnit,
-    Placement, Pupil, School, SchoolYear, SupportTicket,
+    Booking,
+    ClassGroup,
+    Classroom,
+    Floor,
+    Hold,
+    Locker,
+    LockerUnit,
+    Placement,
+    Pupil,
+    School,
+    SchoolYear,
+    SupportTicket,
 )
 from .booking.overview import guardian_overview
 from .booking.services import acquire_hold, database_now, release_hold, verified_guardian

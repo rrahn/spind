@@ -9,7 +9,17 @@ from django.test import Client
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
-from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, Placement, Pupil, School, SchoolYear, User
+from locker_tools.web.booking.models import (
+    Booking,
+    Hold,
+    Locker,
+    LockerSlot,
+    Placement,
+    Pupil,
+    School,
+    SchoolYear,
+    User,
+)
 
 pytestmark = pytest.mark.django_db
 
