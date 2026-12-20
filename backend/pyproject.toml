@@ -50,5 +50,7 @@ testpaths = ["tests"]
 line-length = 120
 
 [tool.ruff.lint]
+# Keep wildcard imports explicit; settings_test intentionally imports Django settings.
+extend-select = ["F403"]
 # Django Meta options, migration operations and Ninja schema fields are declarative class attributes, not shared mutable state.
 ignore = ["RUF012"]

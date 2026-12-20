@@ -56,10 +56,10 @@ typecheck:
 test-client:
     just _frontend "yarn test:client"
 
-# Run a yarn command in the frontend image with locked dependencies; node_modules lives in a Docker volume, not on the host.
+# Run a yarn command in the frontend image with isolated dependencies; node_modules lives in an anonymous Docker volume.
 _frontend command:
     docker build -q -t spind-frontend-tools {{frontend_dir}} >/dev/null
-    docker run --rm -v "{{justfile_directory()}}/{{frontend_dir}}:/app" -v spind-frontend-tools-node-modules:/app/node_modules \
+    docker run --rm -v "{{justfile_directory()}}/{{frontend_dir}}:/app" -v /app/node_modules \
         -v spind-frontend-tools-yarn-cache:/root/.yarn -e YARN_INSTALL_STATE_PATH=/app/node_modules/.yarn-state.gz -w /app spind-frontend-tools \
         sh -c 'yarn install --immutable >/dev/null && {{command}}'
 
