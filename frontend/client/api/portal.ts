@@ -70,9 +70,10 @@ export function addChild(child: NewChild): Promise<AddChildResult> {
     return send('POST', '/api/v1/pupils', child);
 }
 
-// 'invalid' (404/422): the child is gone, or the chosen class is unknown or no longer selectable.
-export type ChangeClassResult = AddChildResult;
+// 'invalid' (404/422): the child is gone, a name is rejected, or the class is unknown or no longer selectable;
+// a 404 cannot tell a missing child from an unknown class.
+export type UpdateChildResult = AddChildResult;
 
-export function changeChildClass(childId: string, classId: string | null): Promise<ChangeClassResult> {
-    return send('PUT', `/api/v1/pupils/${encodeURIComponent(childId)}/class`, { class_id: classId });
+export function updateChild(childId: string, details: NewChild): Promise<UpdateChildResult> {
+    return send('PUT', `/api/v1/pupils/${encodeURIComponent(childId)}`, details);
 }

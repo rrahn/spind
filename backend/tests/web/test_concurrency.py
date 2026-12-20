@@ -73,9 +73,11 @@ def test_clearing_class_does_not_wait_for_school_lock(inventory, guardian):
         try:
             client = Client()
             client.force_login(guardian)
+            pupil = inventory["pupil"]
             return client.put(
-                f"/api/v1/pupils/{inventory['pupil'].pk}/class",
-                data=json.dumps({"class_id": None}), content_type="application/json",
+                f"/api/v1/pupils/{pupil.pk}",
+                data=json.dumps({"first_name": pupil.first_name, "last_name": pupil.last_name, "class_id": None}),
+                content_type="application/json",
             )
         finally:
             connection.close()

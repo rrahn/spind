@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { allauth } from '../../api/allauth';
-import { getOverview, Overview } from '../../api/portal';
+import { Child, getOverview, Overview } from '../../api/portal';
 import { Brand } from '../../components/ParentBrand';
 import './Portal.css';
 import './Bookings.css';
@@ -9,6 +9,7 @@ import './Dashboard.css';
 import AccountMenu from './AccountMenu';
 import { LoginState } from './LoginPage';
 import { BookingsPanel, ChildrenList } from './OverviewPanels';
+import EditChildDialog from './EditChildDialog';
 
 export default function AccountPage() {
     const navigate = useNavigate();
@@ -16,6 +17,7 @@ export default function AccountPage() {
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
     const [forbidden, setForbidden] = useState(false);
+    const [editingChild, setEditingChild] = useState<Child>();
     const overviewRequest = useRef(0);
 
     const loadOverview = useCallback(() => {
@@ -54,9 +56,15 @@ export default function AccountPage() {
                 <button type="button" className="pp-primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Wird abgemeldet …' : 'Abmelden'}</button>
             </section>}
             {overview && <div className="pp-management-layout">
-                <ChildrenList items={overview.children} onChildAdded={loadOverview} />
-                <BookingsPanel overview={overview} />
+                <ChildrenList items={overview.children} onChildAdded={loadOverview} onEditChild={setEditingChild} />
+                <BookingsPanel overview={overview} onEditChild={setEditingChild} />
             </div>}
+            {editingChild && <EditChildDialog
+                key={editingChild.id}
+                child={editingChild}
+                onClose={() => setEditingChild(undefined)}
+                onSaved={loadOverview}
+            />}
         </main>
     </div>;
 }

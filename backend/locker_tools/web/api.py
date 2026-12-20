@@ -97,10 +97,6 @@ class PupilIn(Schema):
     class_id: UUID | None = None
 
 
-class PupilClassIn(Schema):
-    class_id: UUID | None
-
-
 class PlacementIn(Schema):
     class_group_id: UUID
 
@@ -435,8 +431,8 @@ def add_pupil(request, payload: PupilIn):
         return create(Pupil, {**data, "school": school, "guardian": request.user})
 
 
-@api.put("/pupils/{pupil_id}/class", response=PupilOut)
-def change_pupil_class(request, pupil_id: UUID, payload: PupilClassIn):
+@api.put("/pupils/{pupil_id}", response=PupilOut)
+def edit_pupil(request, pupil_id: UUID, payload: PupilIn):
     verified_guardian(request)
     with transaction.atomic():
         pupils = Pupil.objects.select_for_update()
@@ -448,7 +444,9 @@ def change_pupil_class(request, pupil_id: UUID, payload: PupilClassIn):
                 pupils.select_related("school"), pk=pupil_id, guardian=request.user,
             )
             pupil.current_class = selectable_class(pupil.school, payload.class_id)
-        pupil.save(update_fields=["current_class"])
+        pupil.first_name = payload.first_name
+        pupil.last_name = payload.last_name
+        pupil.save(update_fields=["first_name", "last_name", "current_class"])
         return pupil
 
 

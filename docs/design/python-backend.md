@@ -86,7 +86,7 @@ development edge; Django's port is not published to the host.
 | Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | `GET /api/v1/pupil-class-options`: classes in selectable school years |
 | Verified guardian | Create/list own pupils; create/list their school-year placements |
-| Verified guardian | `PUT /api/v1/pupils/{id}/class` with `{"class_id": "UUID" or null}`: change or clear the current class; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
+| Verified guardian | `PUT /api/v1/pupils/{id}` with `{"first_name", "last_name", "class_id": "UUID" or null}`: replace the pupil's name and current class in one transaction; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
 

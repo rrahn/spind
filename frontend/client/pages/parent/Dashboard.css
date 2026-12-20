@@ -16,6 +16,7 @@
 .pp-account-dropdown a[aria-current="page"] { font-weight: 650; color: var(--pp-teal); }
 .pp-account-dropdown a:focus-visible { outline: 3px solid #c38b31; outline-offset: 2px; }
 .pp-profile-meta { font-size: 12px; }
+.pp-root .pp-profile-meta-missing { color: #9a5300; font-weight: 600; }
 .pp-history-empty { padding: 14px 0; font-size: 13px; }
 @media (max-width: 700px) { .pp-account-name { display: none; } .pp-account-menu summary { padding-right: 10px; } }
 
