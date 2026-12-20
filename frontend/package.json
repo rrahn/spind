@@ -6,7 +6,7 @@
     "prettify": "prettier -l --write \"**/*.js\"",
     "test": "jest",
     "test:edge": "python3 caddy/smoke_test.py",
-    "test:browser": "playwright test caddy/guardian-auth.spec.mts --browser=chromium",
+    "test:browser": "playwright test caddy --browser=chromium",
     "test:client": "node --test client/api/*.test.mts",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",

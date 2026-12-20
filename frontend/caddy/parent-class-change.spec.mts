@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test';
+import type { Child } from '../client/api/portal.ts';
+
+test.use({ baseURL: `http://127.0.0.1:${process.env.APP_PORT ?? '3100'}` });
+
+const child: Child = {
+    id: 'p1',
+    first_name: 'Mila',
+    last_name: 'Beispiel',
+    class_id: 'c1',
+    class_label: '7A',
+    classroom: '101',
+    can_book: true,
+};
+
+function overview(childState: Child) {
+    return {
+        guardian: { first_name: 'Ada', last_name: 'Beispiel', email: 'ada@example.invalid' },
+        children: [childState],
+        current_bookings: [],
+        past_bookings: [],
+        release: { open: true, school_year: '2027/28' },
+    };
+}
+
+const classYears = [
+    { id: 'y1', label: '2026/27', classes: [{ id: 'c1', label: '7A' }] },
+    { id: 'y2', label: '2027/28', classes: [{ id: 'c2', label: '8B' }] },
+];
+
+test.describe('guardian class changes', () => {
+    test('changes the class from a child card and refreshes the overview', async ({ page }) => {
+        let overviewRequests = 0;
+        let updated = false;
+        let savedClassId: string | null | undefined;
+        await page.route('**/api/v1/overview', route => {
+            overviewRequests += 1;
+            const currentChild = updated
+                ? { ...child, class_id: 'c2', class_label: '8B', classroom: '202' }
+                : child;
+            return route.fulfill({ json: overview(currentChild) });
+        });
+        await page.route('**/api/v1/pupil-class-options', route => route.fulfill({ json: classYears }));
+        await page.route('**/api/v1/pupils/p1/class', async route => {
+            savedClassId = route.request().postDataJSON().class_id;
+            updated = true;
+            await route.fulfill({ status: 200, json: { id: 'p1' } });
+        });
+
+        await page.goto('/konto');
+        await page.getByRole('button', { name: 'Klasse ändern' }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByLabel('Schuljahr')).toHaveValue('y1');
+        await expect(dialog.getByLabel('Klasse')).toHaveValue('c1');
+        await dialog.getByLabel('Schuljahr').selectOption('y2');
+        await dialog.getByLabel('Klasse').selectOption('c2');
+        const requestsBeforeSave = overviewRequests;
+        await dialog.getByRole('button', { name: 'Speichern' }).click();
+
+        await expect.poll(() => savedClassId).toBe('c2');
+        await expect(page.getByText('Klasse 8B · Raum 202')).toBeVisible();
+        await expect.poll(() => overviewRequests).toBeGreaterThan(requestsBeforeSave);
+    });
+
+    test('offers class selection in the booking area and allows an unknown class when no options exist', async ({ page }) => {
+        const unplacedChild = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
+        let savedClassId: string | null | undefined;
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(unplacedChild) }));
+        await page.route('**/api/v1/pupil-class-options', route => route.fulfill({ json: [] }));
+        await page.route('**/api/v1/pupils/p1/class', async route => {
+            savedClassId = route.request().postDataJSON().class_id;
+            await route.fulfill({ status: 200, json: { id: 'p1' } });
+        });
+
+        await page.goto('/konto');
+        await expect(page.getByText('Bitte wähle zuerst die Klasse für das Schuljahr 2027/28.')).toBeVisible();
+        await page.getByRole('button', { name: 'Klasse auswählen' }).click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByText('Für das Schuljahr sind noch keine Klassen hinterlegt. Bitte schau später noch einmal vorbei.')).toBeVisible();
+        await dialog.getByRole('button', { name: 'Speichern' }).click();
+
+        await expect.poll(() => savedClassId).toBeNull();
+    });
+});
