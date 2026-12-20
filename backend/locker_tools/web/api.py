@@ -86,6 +86,7 @@ class PupilIn(Schema):
     school_id: UUID
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
+    class_id: UUID | None = None
 
 
 class PlacementIn(Schema):
@@ -106,10 +107,16 @@ class IdOut(Schema):
     id: UUID
 
 
+class CurrentClassOut(IdOut):
+    label: str
+    school_year_id: UUID
+
+
 class PupilOut(IdOut):
     school_id: UUID
     first_name: str
     last_name: str
+    current_class: CurrentClassOut | None
 
 
 class PlacementOut(IdOut):
@@ -364,7 +371,13 @@ def pupils(request):
 def add_pupil(request, payload: PupilIn):
     verified_guardian(request)
     get_object_or_404(School, pk=payload.school_id)
-    return create(Pupil, {**payload.model_dump(), "guardian": request.user})
+    data = payload.model_dump(exclude={"class_id"})
+    if payload.class_id is not None:
+        current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
+        if current_class.school_year.school_id != payload.school_id:
+            raise HttpError(422, "Pupil and class must belong to the same school.")
+        data["current_class"] = current_class
+    return create(Pupil, {**data, "guardian": request.user})
 
 
 @api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])

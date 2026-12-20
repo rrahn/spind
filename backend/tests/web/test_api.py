@@ -11,6 +11,9 @@ from django.utils import timezone
 
 from locker_tools.web.booking.models import (
     Booking,
+    ClassGroup,
+    Classroom,
+    Floor,
     Hold,
     Locker,
     LockerSlot,
@@ -79,6 +82,40 @@ def test_pupil_persistence_ownership_and_placement(client, inventory, other_guar
     other.force_login(other_guardian)
     assert other.get("/api/v1/pupils").json() == {"items": [], "count": 0}
     assert post(other, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 404
+
+
+class TestPupilClass:
+    def test_child_added_without_class_has_unknown_class(self, client, inventory):
+        response = post(client, "/api/v1/pupils", {
+            "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
+        })
+        assert response.status_code == 200
+        assert response.json()["current_class"] is None
+
+    def test_child_added_with_class_is_listed_with_that_class(self, client, inventory):
+        post(client, "/api/v1/pupils", {
+            "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
+            "class_id": str(inventory["group"].pk),
+        })
+        listed = {item["first_name"]: item for item in client.get("/api/v1/pupils").json()["items"]}
+        assert listed["New"]["current_class"] == {
+            "id": str(inventory["group"].pk), "label": "7A", "school_year_id": str(inventory["year"].pk),
+        }
+
+    def test_class_of_another_school_is_rejected(self, client, inventory):
+        other = School.objects.create(name="Other school", slug="other-school")
+        year = SchoolYear.objects.create(
+            school=other, label="2027/28", access_starts=date(2027, 8, 1), access_ends=date(2028, 8, 1),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        room = Classroom.objects.create(floor=Floor.objects.create(school=other, label="Ground", level=0), label="1")
+        foreign_class = ClassGroup.objects.create(school_year=year, label="7A", classroom=room)
+        response = post(client, "/api/v1/pupils", {
+            "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
+            "class_id": str(foreign_class.pk),
+        })
+        assert response.status_code == 422
+        assert client.get("/api/v1/pupils").json()["count"] == 1
 
 
 def test_inventory_uuid_and_staff_gate(client, inventory, guardian):
