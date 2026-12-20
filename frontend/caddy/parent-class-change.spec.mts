@@ -63,7 +63,7 @@ test.describe('guardian class changes', () => {
         await expect.poll(() => overviewRequests).toBeGreaterThan(requestsBeforeSave);
     });
 
-    test('offers class selection in the booking area and allows an unknown class when no options exist', async ({ page }) => {
+    test('blocks booking for a child without a class and leads to the class dialog', async ({ page }) => {
         const unplacedChild = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
         let savedClassId: string | null | undefined;
         await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(unplacedChild) }));
@@ -72,15 +72,33 @@ test.describe('guardian class changes', () => {
             savedClassId = route.request().postDataJSON().class_id;
             await route.fulfill({ status: 200, json: { id: 'p1' } });
         });
+        const hint = 'Bitte wähle zuerst eine Klasse für Mila Beispiel aus.';
 
         await page.goto('/konto');
-        await expect(page.getByText('Bitte wähle zuerst die Klasse für das Schuljahr 2027/28.')).toBeVisible();
-        await page.getByRole('button', { name: 'Klasse auswählen' }).click();
+        const book = page.getByRole('button', { name: 'Schließfach buchen' });
+        await expect(book).toHaveAttribute('aria-disabled', 'true');
+        await expect(book).toHaveAccessibleDescription(hint);
+        await book.hover();
+        await expect(page.getByRole('tooltip')).toHaveText(hint);
+        // Playwright treats aria-disabled as not actionable; force mimics a guardian clicking anyway.
+        await book.click({ force: true });
+        await expect(page.getByRole('alert')).toContainText(hint);
+        await page.getByRole('alert').getByRole('button', { name: 'Klasse auswählen' }).click();
         const dialog = page.getByRole('dialog');
         await expect(dialog.getByText('Für das Schuljahr sind noch keine Klassen hinterlegt. Bitte schau später noch einmal vorbei.')).toBeVisible();
         await dialog.getByRole('button', { name: 'Speichern' }).click();
 
         await expect.poll(() => savedClassId).toBeNull();
+    });
+
+    test('tells a guardian of a bookable child that booking follows soon', async ({ page }) => {
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(child) }));
+
+        await page.goto('/konto');
+        const book = page.getByRole('button', { name: 'Schließfach buchen' });
+        await expect(book).not.toHaveAttribute('aria-disabled', 'true');
+        await book.click();
+        await expect(page.getByRole('status')).toHaveText('Die Buchung folgt in Kürze.');
     });
 
     test('describes the class requirement for screen readers when adding a child', async ({ page }) => {
@@ -93,7 +111,7 @@ test.describe('guardian class changes', () => {
             .toHaveAccessibleDescription('Ein Schließfach kannst du erst buchen, wenn die Klasse bekannt ist.');
     });
 
-    test('names each child that needs a class and skips children already booked for the released year', async ({ page }) => {
+    test('offers a blocked booking per child without a class and skips children already booked for the released year', async ({ page }) => {
         const unplaced = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
         const children = [
             { ...unplaced, id: 'p1', first_name: 'Mila' },
@@ -109,9 +127,9 @@ test.describe('guardian class changes', () => {
         }));
 
         await page.goto('/konto');
-        const prompts = page.locator('.pp-compact-availability', { hasText: 'Bitte wähle zuerst die Klasse' });
-        await expect(prompts).toHaveCount(2);
-        await expect(prompts.nth(0)).toContainText('Mila Beispiel');
-        await expect(prompts.nth(1)).toContainText('Jonas Beispiel');
+        const blocked = page.getByRole('button', { name: 'Schließfach buchen' });
+        await expect(blocked).toHaveCount(2);
+        await expect(blocked.nth(0)).toHaveAccessibleDescription('Bitte wähle zuerst eine Klasse für Mila Beispiel aus.');
+        await expect(blocked.nth(1)).toHaveAccessibleDescription('Bitte wähle zuerst eine Klasse für Jonas Beispiel aus.');
     });
 });

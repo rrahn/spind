@@ -16,7 +16,9 @@ export function ChildrenList({ items, onChildAdded, onChangeClass }: { items: Ch
         {items.length ? <div className="pp-profile-list">{items.map(child => <article key={child.id} className="pp-profile">
             <div className="pp-profile-heading"><div>
                 <h3>{child.first_name} {child.last_name}</h3>
-                <p className="pp-profile-meta">{child.class_label ? `Klasse ${child.class_label} · Raum ${child.classroom}` : 'Noch keiner Klasse zugeordnet'}</p>
+                {child.class_label
+                    ? <p className="pp-profile-meta">Klasse {child.class_label} · Raum {child.classroom}</p>
+                    : <p className="pp-profile-meta pp-profile-meta-missing"><span aria-hidden="true">⚠</span> Noch keiner Klasse zugeordnet</p>}
                 <button type="button" className="pp-text" onClick={() => onChangeClass(child)}>Klasse ändern</button>
             </div></div>
         </article>)}</div> : <p className="pp-profile-empty">Noch keine Kinder registriert. Lege zuerst ein Kinderprofil an, danach kannst du ein Schließfach buchen.</p>}
@@ -65,27 +67,36 @@ function Availability({ overview, onChangeClass }: { overview: Overview; onChang
         <p>{children.length ? `Für das Schuljahr ${release.school_year} ist kein weiteres Kind buchbar.` : 'Registriere zuerst ein Kind in der Kinderverwaltung.'}</p>
     </section>;
     return <>
-        {bookable.map(child => <section className="pp-compact-availability" key={child.id}>
-            <h2>Schließfach buchen</h2>
-            <div className="pp-booking-offer">
-                <dl className="pp-booking-meta">
-                    <Field caption="Kind">{child.first_name} {child.last_name}</Field>
-                    <Field caption="Buchungszeitraum">Schuljahr {release.school_year}</Field>
-                </dl>
-            </div>
-        </section>)}
-        {needClass.map(child => <section className="pp-compact-availability" key={child.id}>
-            <h2>Schließfach buchen</h2>
-            <div className="pp-booking-offer">
-                <dl className="pp-booking-meta">
-                    <Field caption="Kind">{child.first_name} {child.last_name}</Field>
-                    <Field caption="Buchungszeitraum">Schuljahr {release.school_year}</Field>
-                </dl>
-            </div>
-            <p>Bitte wähle zuerst die Klasse für das Schuljahr {release.school_year}.</p>
-            <button type="button" className="pp-text" onClick={() => onChangeClass(child)}>Klasse auswählen</button>
-        </section>)}
+        {bookable.map(child => <BookingOffer key={child.id} child={child} schoolYear={release.school_year} />)}
+        {needClass.map(child => <BookingOffer key={child.id} child={child} schoolYear={release.school_year} onChangeClass={onChangeClass} />)}
     </>;
+}
+
+/** Without `onChangeClass` the child can book; with it, booking is blocked until a class is chosen. */
+function BookingOffer({ child, schoolYear, onChangeClass }: { child: Child; schoolYear: string | null; onChangeClass?: ChangeClass }) {
+    const [message, setMessage] = React.useState(false);
+    const hintId = React.useId();
+    const name = `${child.first_name} ${child.last_name}`;
+    const blocked = Boolean(onChangeClass);
+    const hint = `Bitte wähle zuerst eine Klasse für ${name} aus.`;
+    return <section className="pp-compact-availability">
+        <h2>Schließfach buchen</h2>
+        <div className="pp-booking-offer">
+            <dl className="pp-booking-meta">
+                <Field caption="Kind">{name}</Field>
+                <Field caption="Buchungszeitraum">Schuljahr {schoolYear}</Field>
+            </dl>
+            <span className="pp-book-action">
+                <button type="button" className="pp-primary" aria-disabled={blocked || undefined}
+                    aria-describedby={blocked ? hintId : undefined} onClick={() => setMessage(true)}>Schließfach buchen</button>
+                {blocked && <span id={hintId} role="tooltip" className="pp-tooltip">{hint}</span>}
+            </span>
+        </div>
+        {message && (blocked
+            ? <p role="alert" className="pp-notice pp-notice-warning">{hint}{' '}
+                <button type="button" className="pp-text" onClick={() => onChangeClass?.(child)}>Klasse auswählen</button></p>
+            : <p role="status" className="pp-notice">Die Buchung folgt in Kürze.</p>)}
+    </section>;
 }
 
 export function BookingsPanel({ overview, onChangeClass }: { overview: Overview; onChangeClass: ChangeClass }) {
