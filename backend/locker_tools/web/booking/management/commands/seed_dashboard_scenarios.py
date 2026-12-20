@@ -76,8 +76,11 @@ class Command(BaseCommand):
 
         def child(first_name, classes):
             pupil, _ = Pupil.objects.get_or_create(guardian=guardian, school=school, first_name=first_name, last_name="Beispiel")
-            return {year_: Placement.objects.get_or_create(pupil=pupil, school_year=year_, defaults={"class_group": group(year_, name, room)})[0]
-                    for year_, name, room in classes}
+            placements = {year_: Placement.objects.get_or_create(pupil=pupil, school_year=year_, defaults={"class_group": group(year_, name, room)})[0]
+                          for year_, name, room in classes}
+            pupil.current_class = placements[classes[-1][0]].class_group
+            pupil.save(update_fields=["current_class"])
+            return placements
 
         mila = child("Mila", [(past, "6N", "203"), (this, "7N", "203"), (upcoming, "8N", "204")])
         child("Jonas", [(this, "5A", "108"), (upcoming, "6A", "108")])

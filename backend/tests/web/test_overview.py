@@ -69,6 +69,17 @@ def test_child_without_placement_in_released_year_cannot_book(client, inventory,
     assert children["Unplaced"]["can_book"] is False and children["Unplaced"]["class_label"] is None
 
 
+class TestOverviewChildClass:
+    def test_child_added_with_class_shows_that_class(self, client, inventory):
+        response = client.post(
+            "/api/v1/pupils", {"first_name": "New", "last_name": "Child", "class_id": str(inventory["group"].pk)},
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
+        assert (children["New"]["class_label"], children["New"]["classroom"]) == ("7A", "101")
+
+
 def test_closed_release_hides_booking_but_keeps_bookings(client, inventory):
     book(inventory["placement"], inventory["locker"], inventory["year"])
     SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)

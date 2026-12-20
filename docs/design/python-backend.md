@@ -102,7 +102,9 @@ Class options include the current and upcoming school years before the upcoming
 year is released for booking, and only the upcoming year once it is released.
 An upcoming year appears only after staff configure at least one class. When
 creating a pupil, an optional `class_id` must refer to a class in these options;
-omitting it leaves the pupil's class unknown.
+omitting it leaves the pupil's class unknown. The server assigns new pupils to
+the guardian portal's school (`GUARDIAN_SCHOOL_SLUG`, or the only school); when
+none can be determined, creating a pupil returns 503.
 
 This is a create/read foundation, not unrestricted CRUD. Pupil transfers,
 deletion, placement changes with existing claims, subgroup eligibility and

@@ -92,7 +92,6 @@ class LockerIn(Schema):
 
 
 class PupilIn(Schema):
-    school_id: UUID
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     class_id: UUID | None = None
@@ -408,18 +407,21 @@ def pupil_class_options(request):
 @api.post("/pupils", response=PupilOut)
 def add_pupil(request, payload: PupilIn):
     verified_guardian(request)
+    school = guardian_school()
+    if school is None:
+        raise HttpError(503, "No school is configured for the guardian portal.")
     with transaction.atomic():
-        get_object_or_404(School.objects.select_for_update(), pk=payload.school_id)
+        school = School.objects.select_for_update().get(pk=school.pk)
         data = payload.model_dump(exclude={"class_id"})
         if payload.class_id is not None:
             current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
-            if current_class.school_year.school_id != payload.school_id:
+            if current_class.school_year.school_id != school.pk:
                 raise HttpError(422, "Pupil and class must belong to the same school.")
-            selectable_year_ids = {year.pk for year in selectable_school_years(guardian_school(), database_now())}
+            selectable_year_ids = {year.pk for year in selectable_school_years(school, database_now())}
             if current_class.school_year_id not in selectable_year_ids:
                 raise HttpError(422, "Choose a class from a selectable school year.")
             data["current_class"] = current_class
-        return create(Pupil, {**data, "guardian": request.user})
+        return create(Pupil, {**data, "school": school, "guardian": request.user})
 
 
 @api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])
