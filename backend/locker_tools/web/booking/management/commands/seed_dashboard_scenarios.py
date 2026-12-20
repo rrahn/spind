@@ -16,7 +16,6 @@ from locker_tools.web.booking.models import (
     Locker,
     LockerSlot,
     LockerUnit,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -76,25 +75,25 @@ class Command(BaseCommand):
 
         def child(first_name, classes):
             pupil, _ = Pupil.objects.get_or_create(guardian=guardian, school=school, first_name=first_name, last_name="Beispiel")
-            placements = {year_: Placement.objects.get_or_create(pupil=pupil, school_year=year_, defaults={"class_group": group(year_, name, room)})[0]
-                          for year_, name, room in classes}
-            pupil.current_class = placements[classes[-1][0]].class_group
+            groups = {year_: group(year_, name, room) for year_, name, room in classes}
+            pupil.current_class = groups[classes[-1][0]]
             pupil.save(update_fields=["current_class"])
-            return placements
+            return pupil, groups
 
-        mila = child("Mila", [(past, "6N", "203"), (this, "7N", "203"), (upcoming, "8N", "204")])
+        mila, mila_classes = child("Mila", [(past, "6N", "203"), (this, "7N", "203"), (upcoming, "8N", "204")])
         child("Jonas", [(this, "5A", "108"), (upcoming, "6A", "108")])
 
-        def book(placement, locker, status):
-            # Reconcile per placement: after a rollover an existing booking may sit on another locker.
-            if Booking.objects.filter(placement=placement).update(status=status):
+        def book(school_year, locker, status):
+            # Reconcile per pupil and year: after a rollover an existing booking may sit on another locker.
+            if Booking.objects.filter(pupil=mila, school_year=school_year).update(status=status):
                 return
-            slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=placement.school_year)
-            hold = Hold.objects.create(slot=slot, placement=placement, expires_at=now, status=Hold.Status.CONSUMED)
-            Booking.objects.create(slot=slot, placement=placement, hold=hold, status=status, amount_cents=2000, currency="EUR")
+            slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=school_year)
+            claim = {"slot": slot, "pupil": mila, "school_year": school_year, "class_label": mila_classes[school_year].label}
+            hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
+            Booking.objects.create(**claim, hold=hold, status=status, amount_cents=2000, currency="EUR")
 
-        book(mila[past], lockers[(1, 4)], Booking.Status.ENDED)
-        book(mila[this], lockers[(2, 2)], Booking.Status.CONFIRMED)
-        book(mila[upcoming], lockers[(2, 3)], Booking.Status.CONFIRMED)
+        book(past, lockers[(1, 4)], Booking.Status.ENDED)
+        book(this, lockers[(2, 2)], Booking.Status.CONFIRMED)
+        book(upcoming, lockers[(2, 3)], Booking.Status.CONFIRMED)
         self.stdout.write(f"{school.name}: {past.label} and {this.label} in the history, {upcoming.label} released and current")
         self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {upcoming.label}, Jonas can still book")

@@ -4,7 +4,7 @@ export type Child = { id: string; first_name: string; last_name: string; class_l
 export type BookingStatus = 'confirmed' | 'cancelled' | 'ended';
 export type OverviewBooking = {
     id: string; pupil_id: string; child_name: string; locker: string; location: string;
-    classroom: string; school_year: string; status: BookingStatus; booked_at: string;
+    class_label: string; school_year: string; status: BookingStatus; booked_at: string;
 };
 export type Overview = {
     guardian: { first_name: string; last_name: string; email: string };

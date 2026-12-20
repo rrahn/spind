@@ -2,7 +2,7 @@
 
 from django.conf import settings
 
-from .models import Booking, ClassGroup, Placement, Pupil, School, SchoolYear
+from .models import Booking, ClassGroup, Pupil, School, SchoolYear
 from .services import database_now
 
 ACTIVE = (Booking.Status.CONFIRMED,)
@@ -79,15 +79,9 @@ def guardian_overview(user):
         Pupil.objects.filter(guardian=user).select_related("current_class__classroom")
         .order_by("first_name", "last_name", "id")
     )
-    placements = (
-        Placement.objects.filter(pupil__in=pupils)
-        .select_related("class_group__classroom", "school_year")
-        .order_by("school_year__access_starts")
-    )
-    in_current = {placement.pupil_id: placement for placement in placements if current_year and placement.school_year_id == current_year.pk}
     bookings = list(
-        Booking.objects.filter(placement__pupil__guardian=user).exclude(status=Booking.Status.PENDING)
-        .select_related("placement__pupil", "placement__class_group__classroom", "slot__school_year", "slot__locker__unit__floor")
+        Booking.objects.filter(pupil__guardian=user).exclude(status=Booking.Status.PENDING)
+        .select_related("pupil", "slot__school_year", "slot__locker__unit__floor")
         .order_by("-slot__school_year__access_starts", "-created_at")
     )
     def is_current(booking):
@@ -96,7 +90,7 @@ def guardian_overview(user):
             return False
         return current_year is None or booked_year.pk == current_year.pk
 
-    released_booked = {b.placement.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
+    released_booked = {b.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
 
     def child(pupil):
         current_class = pupil.current_class
@@ -106,19 +100,22 @@ def guardian_overview(user):
             "last_name": pupil.last_name,
             "class_label": current_class.label if current_class else None,
             "classroom": current_class.classroom.label if current_class else None,
-            "can_book": year is not None and pupil.pk in in_current and pupil.pk not in released_booked,
+            "can_book": (
+                year is not None and current_class is not None
+                and current_class.school_year_id == year.pk and pupil.pk not in released_booked
+            ),
         }
 
     def booking(item):
         locker = item.slot.locker
-        pupil = item.placement.pupil
+        pupil = item.pupil
         return {
             "id": item.pk,
             "pupil_id": pupil.pk,
             "child_name": f"{pupil.first_name} {pupil.last_name}",
             "locker": locker_label(locker),
             "location": locker.unit.floor.label,
-            "classroom": item.placement.class_group.classroom.label,
+            "class_label": item.class_label,
             "school_year": item.slot.school_year.label,
             "status": item.status,
             "booked_at": item.created_at,

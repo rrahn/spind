@@ -31,9 +31,9 @@ def post(client, path, data):
     return client.post(path, data=json.dumps(data), content_type="application/json")
 
 
-def hold(client, inventory):
+def hold(client, inventory, pupil=None):
     return post(client, "/api/v1/holds", {
-        "placement_id": str(inventory["placement"].pk), "locker_id": str(inventory["locker"].pk),
+        "pupil_id": str((pupil or inventory["pupil"]).pk), "locker_id": str(inventory["locker"].pk),
     })
 
 
@@ -358,7 +358,7 @@ def test_hold_shape_duration_retry_and_release(client, inventory):
     response = hold(client, inventory)
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"id", "locker_id", "placement_id", "school_year_id", "expires_at", "status"}
+    assert set(data) == {"id", "locker_id", "pupil_id", "school_year_id", "class_label", "expires_at", "status"}
     stored = Hold.objects.get(pk=data["id"])
     assert abs((stored.expires_at - stored.created_at).total_seconds() - 1800) < 1
     assert hold(client, inventory).json() == data
@@ -405,23 +405,23 @@ def test_cross_school_validation(client, inventory):
     school = School.objects.create(name="Other school", slug="other")
     pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=school, first_name="Other", last_name="Child")
     assert post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 422
-    assert post(client, "/api/v1/holds", {"placement_id": str(uuid4()), "locker_id": str(inventory["locker"].pk)}).status_code == 404
+    assert post(client, "/api/v1/holds", {"pupil_id": str(uuid4()), "locker_id": str(inventory["locker"].pk)}).status_code == 404
 
 
 def test_database_claim_and_placement_constraints(client, inventory):
     created = hold(client, inventory).json()
     active = Hold.objects.get(pk=created["id"])
+    claim = {"school_year": inventory["year"], "class_label": "7A", "expires_at": active.expires_at}
     with pytest.raises(IntegrityError), transaction.atomic():
-        Hold.objects.create(slot=active.slot, placement=active.placement, expires_at=active.expires_at)
+        Hold.objects.create(slot=active.slot, pupil=active.pupil, **claim)
     other_locker = Locker.objects.create(unit=inventory["unit"], compartment=2)
     other_slot = LockerSlot.objects.create(locker=other_locker, school_year=inventory["year"])
     with pytest.raises(IntegrityError) as duplicate_pupil, transaction.atomic():
-        Hold.objects.create(slot=other_slot, placement=active.placement, expires_at=active.expires_at)
-    assert duplicate_pupil.value.__cause__.diag.constraint_name == "one_active_hold_per_placement"
+        Hold.objects.create(slot=other_slot, pupil=active.pupil, **claim)
+    assert duplicate_pupil.value.__cause__.diag.constraint_name == "one_active_hold_per_pupil_and_year"
     other_pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=inventory["school"], first_name="Another", last_name="Child")
-    other_placement = Placement.objects.create(pupil=other_pupil, class_group=inventory["group"], school_year=inventory["year"])
     with pytest.raises(IntegrityError) as duplicate_locker, transaction.atomic():
-        Hold.objects.create(slot=active.slot, placement=other_placement, expires_at=active.expires_at)
+        Hold.objects.create(slot=active.slot, pupil=other_pupil, **claim)
     assert duplicate_locker.value.__cause__.diag.constraint_name == "one_active_hold_per_slot"
     with pytest.raises(IntegrityError), transaction.atomic():
         LockerSlot.objects.create(locker=inventory["locker"], school_year=inventory["year"])
@@ -429,6 +429,58 @@ def test_database_claim_and_placement_constraints(client, inventory):
         Placement.objects.create(pupil=inventory["pupil"], class_group=inventory["group"], school_year=inventory["year"])
     with pytest.raises(IntegrityError), transaction.atomic():
         Locker.objects.create(unit=inventory["unit"], compartment=1)
+
+
+def test_one_confirmed_booking_per_pupil_and_year(inventory):
+    first, second = (
+        Hold.objects.create(
+            slot=LockerSlot.objects.create(locker=Locker.objects.create(unit=inventory["unit"], compartment=number), school_year=inventory["year"]),
+            pupil=inventory["pupil"], school_year=inventory["year"], class_label="7A",
+            expires_at=timezone.now(), status=Hold.Status.CONSUMED,
+        )
+        for number in (2, 3)
+    )
+    booking = {"pupil": inventory["pupil"], "school_year": inventory["year"], "class_label": "7A",
+               "amount_cents": 2000, "currency": "EUR", "status": Booking.Status.CONFIRMED}
+    Booking.objects.create(slot=first.slot, hold=first, **booking)
+    with pytest.raises(IntegrityError) as duplicate, transaction.atomic():
+        Booking.objects.create(slot=second.slot, hold=second, **booking)
+    assert duplicate.value.__cause__.diag.constraint_name == "one_confirmed_booking_per_pupil_and_year"
+
+
+class TestHoldForCurrentClass:
+    def test_hold_records_the_class_of_the_pupil(self, client, inventory):
+        response = hold(client, inventory)
+
+        assert response.status_code == 200
+        assert (response.json()["pupil_id"], response.json()["class_label"]) == (str(inventory["pupil"].pk), "7A")
+
+    def test_pupil_with_unknown_class_cannot_hold(self, client, inventory, guardian):
+        pupil = Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Unknown", last_name="Class")
+
+        assert hold(client, inventory, pupil).status_code == 409
+        assert not Hold.objects.exists()
+
+    def test_pupil_with_class_of_another_year_cannot_hold(self, client, inventory, guardian):
+        running = SchoolYear.objects.create(
+            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=300), price_cents=2000,
+        )
+        last_years_class = ClassGroup.objects.create(school_year=running, label="6A", classroom=inventory["room"])
+        pupil = Pupil.objects.create(
+            guardian=guardian, school=inventory["school"], first_name="Last", last_name="Year", current_class=last_years_class,
+        )
+
+        assert hold(client, inventory, pupil).status_code == 409
+        assert not Hold.objects.exists()
+
+    def test_changing_the_class_keeps_the_class_of_the_hold(self, client, inventory):
+        created = hold(client, inventory).json()
+        other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
+        Pupil.objects.filter(pk=inventory["pupil"].pk).update(current_class=other_class)
+
+        assert client.get("/api/v1/holds").json()["items"][0]["class_label"] == "7A"
+        assert hold(client, inventory).json()["id"] == created["id"]
 
 
 def test_no_payment_confirmation_endpoint(client, inventory):
@@ -445,7 +497,7 @@ def test_csrf_enforced(guardian, inventory):
     assert "csrftoken" in client.cookies
     response = client.post(
         "/api/v1/holds",
-        data=json.dumps({"placement_id": str(inventory["placement"].pk), "locker_id": str(inventory["locker"].pk)}),
+        data=json.dumps({"pupil_id": str(inventory["pupil"].pk), "locker_id": str(inventory["locker"].pk)}),
         content_type="application/json",
         HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
     )

@@ -26,11 +26,11 @@ anonymise or remove records in the appropriate order.
 | ClassGroup | School year, named class and classroom | School year + class label |
 | LockerUnit | Floor, cabinet number, floor-plan coordinates and dimensions | Floor + cabinet number |
 | Locker | Individually bookable compartment; unit, compartment number, serviceability, optional vendor identifier | Unit + compartment |
-| Pupil | Owning guardian, school, given and family names | No name-based deduplication |
+| Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
 | Placement | Pupil's class for one school year | Pupil + school year |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
-| Hold | Placement, slot, expiry and independent hold status | One active hold per slot and per placement |
-| Booking | Placement, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per placement; originating hold |
+| Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
+| Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
 | PaymentAttempt | Hold, provider, provider reference, amount/currency and payment outcome | Non-null provider reference |
 | AccessCredential | Booking, fulfillment state, encrypted-code storage and version | Booking |
 | SupportTicket | Booking, opening user, message and support state | None |
@@ -50,11 +50,13 @@ erDiagram
     SchoolYear ||--o{ Placement : applies
     Locker ||--o{ LockerSlot : allocates
     SchoolYear ||--o{ LockerSlot : applies
-    Placement ||--o{ Hold : requests
+    Pupil ||--o{ Hold : requests
+    SchoolYear ||--o{ Hold : applies
     LockerSlot ||--o{ Hold : protects
     Hold ||--o{ PaymentAttempt : pays
     Hold ||--o| Booking : originates
-    Placement ||--o{ Booking : uses
+    Pupil ||--o{ Booking : uses
+    SchoolYear ||--o{ Booking : applies
     LockerSlot ||--o{ Booking : grants
     Booking ||--o| AccessCredential : provisions
     Booking ||--o{ SupportTicket : reports
@@ -112,8 +114,13 @@ staff recovery operations need explicit policies before endpoints are added.
 
 ### Exclusive holds
 
-`POST /api/v1/holds` takes `{"placement_id": "UUID", "locker_id": "UUID"}`.
-It returns the hold UUID, locker/placement/year UUIDs, status and absolute expiry.
+`POST /api/v1/holds` takes `{"pupil_id": "UUID", "locker_id": "UUID"}`.
+The server holds the locker in the school's released year; the client does not
+choose the year. The pupil's current class must belong to that year, otherwise
+the hold is rejected with 409 (unknown class or a class of another year). The
+hold stores the class label at selection time, and the booking copies it, so later
+class changes do not rewrite claims or the booking history.
+It returns the hold UUID, locker/pupil/year UUIDs, class label, status and absolute expiry.
 Release through `POST /api/v1/holds/{id}/release` with an empty object.
 
 - Selection expires exactly 30 minutes after the database-clock selection time.
@@ -173,7 +180,8 @@ Parent-facing React routes: `/registrieren` (signup), `/registrieren/bestaetigen
 design B: own children, current and past bookings, and whether management has
 released a school year for booking; the header account menu holds page links and
 Abmelden; redirects to `/anmelden` without a session). A child can be booked for
-the released year only with a placement in that year and no active booking.
+the released year only when its current class belongs to that year and it has no
+active booking. Bookings show the class label they were booked with.
 The released year is the guardian school's year with `booking_enabled` whose
 `booking_opens` has passed. There is no booking deadline: a released year stays
 bookable (overview and holds) until staff withdraw it via the booking-window switch.

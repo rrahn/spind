@@ -14,7 +14,6 @@ from locker_tools.web.booking.models import (
     Hold,
     Locker,
     LockerSlot,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -24,10 +23,11 @@ from locker_tools.web.booking.models import (
 pytestmark = pytest.mark.django_db
 
 
-def book(placement, locker, year, status=Booking.Status.CONFIRMED):
+def book(pupil, locker, year, class_label="7A", status=Booking.Status.CONFIRMED):
     slot = LockerSlot.objects.create(locker=locker, school_year=year)
-    hold = Hold.objects.create(slot=slot, placement=placement, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
-    return Booking.objects.create(slot=slot, placement=placement, hold=hold, status=status, amount_cents=2000, currency="EUR")
+    claim = {"slot": slot, "pupil": pupil, "school_year": year, "class_label": class_label}
+    hold = Hold.objects.create(**claim, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
+    return Booking.objects.create(**claim, hold=hold, status=status, amount_cents=2000, currency="EUR")
 
 
 def past_year(school):
@@ -53,7 +53,7 @@ def test_new_guardian_sees_empty_overview(client, guardian):
     assert data["release"] == {"open": False, "school_year": None}
 
 
-def test_released_year_offers_booking_per_placed_child(client, inventory):
+def test_released_year_offers_booking_per_child_in_a_class_of_that_year(client, inventory):
     data = client.get("/api/v1/overview").json()
     assert data["release"]["open"] is True and data["release"]["school_year"] == "2027/28"
     [child] = data["children"]
@@ -63,10 +63,26 @@ def test_released_year_offers_booking_per_placed_child(client, inventory):
     }
 
 
-def test_child_without_placement_in_released_year_cannot_book(client, inventory, guardian):
+def test_child_with_unknown_class_cannot_book(client, inventory, guardian):
     Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Unplaced", last_name="Child")
     children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
     assert children["Unplaced"]["can_book"] is False and children["Unplaced"]["class_label"] is None
+
+
+def test_child_in_a_class_of_another_year_cannot_book(client, inventory, guardian):
+    running = past_year(inventory["school"])
+    old_class = ClassGroup.objects.create(school_year=running, label="6A", classroom=inventory["room"])
+    Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Old", last_name="Class", current_class=old_class)
+    children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
+    assert (children["Old"]["class_label"], children["Old"]["can_book"]) == ("6A", False)
+
+
+def test_history_keeps_the_class_booked_with(client, inventory):
+    book(inventory["pupil"], inventory["locker"], inventory["year"])
+    other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
+    Pupil.objects.filter(pk=inventory["pupil"].pk).update(current_class=other_class)
+    [booking] = client.get("/api/v1/overview").json()["current_bookings"]
+    assert booking["class_label"] == "7A"
 
 
 class TestOverviewChildClass:
@@ -107,7 +123,7 @@ class TestOverviewChildClass:
 
 
 def test_closed_release_hides_booking_but_keeps_bookings(client, inventory):
-    book(inventory["placement"], inventory["locker"], inventory["year"])
+    book(inventory["pupil"], inventory["locker"], inventory["year"])
     SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
     data = client.get("/api/v1/overview").json()
     assert data["release"]["open"] is False
@@ -121,30 +137,28 @@ def test_release_has_no_deadline_until_withdrawn(client, inventory):
     assert data["release"] == {"open": True, "school_year": "2027/28"}
     assert data["children"][0]["can_book"] is True
     assert client.post(
-        "/api/v1/holds", {"placement_id": str(inventory["placement"].pk), "locker_id": str(inventory["locker"].pk)},
+        "/api/v1/holds", {"pupil_id": str(inventory["pupil"].pk), "locker_id": str(inventory["locker"].pk)},
         content_type="application/json",
     ).status_code == 200
 
 
 def test_bookings_split_into_current_and_past(client, inventory):
-    current = book(inventory["placement"], inventory["locker"], inventory["year"])
+    current = book(inventory["pupil"], inventory["locker"], inventory["year"])
     old_year = past_year(inventory["school"])
-    old_group = ClassGroup.objects.create(school_year=old_year, label="6A", classroom=inventory["room"])
-    old_placement = Placement.objects.create(pupil=inventory["pupil"], class_group=old_group, school_year=old_year)
-    book(old_placement, inventory["locker"], old_year, status=Booking.Status.ENDED)
+    book(inventory["pupil"], inventory["locker"], old_year, class_label="6A", status=Booking.Status.ENDED)
     data = client.get("/api/v1/overview").json()
     assert [b["id"] for b in data["current_bookings"]] == [str(current.pk)]
     assert data["current_bookings"][0] | {"booked_at": None} == {
         "id": str(current.pk), "pupil_id": str(inventory["pupil"].pk), "child_name": "Synthetic Pupil",
-        "locker": "1-01", "location": "Ground", "classroom": "101", "school_year": "2027/28",
+        "locker": "1-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
         "status": "confirmed", "booked_at": None,
     }
-    assert [(b["school_year"], b["status"]) for b in data["past_bookings"]] == [("2025/26", "ended")]
+    assert [(b["school_year"], b["class_label"], b["status"]) for b in data["past_bookings"]] == [("2025/26", "6A", "ended")]
     assert data["children"][0]["can_book"] is False
 
 
 def test_unpaid_booking_is_not_shown(client, inventory):
-    book(inventory["placement"], inventory["locker"], inventory["year"], status=Booking.Status.PENDING)
+    book(inventory["pupil"], inventory["locker"], inventory["year"], status=Booking.Status.PENDING)
     data = client.get("/api/v1/overview").json()
     assert data["current_bookings"] == []
     assert data["past_bookings"] == []
@@ -156,9 +170,7 @@ def test_releasing_next_year_moves_running_year_to_history(client, inventory):
         school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
         booking_opens=timezone.now() - timedelta(days=300), price_cents=2000,
     )
-    group = ClassGroup.objects.create(school_year=running, label="6A", classroom=inventory["room"])
-    placement = Placement.objects.create(pupil=inventory["pupil"], class_group=group, school_year=running)
-    book(placement, inventory["locker"], running)
+    book(inventory["pupil"], inventory["locker"], running, class_label="6A")
 
     data = client.get("/api/v1/overview").json()
     assert data["release"]["school_year"] == "2027/28"
@@ -178,11 +190,9 @@ def test_withdrawn_release_keeps_one_current_year(client, inventory):
         school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
         booking_opens=timezone.now() - timedelta(days=300), price_cents=2000,
     )
-    group = ClassGroup.objects.create(school_year=running, label="6A", classroom=inventory["room"])
-    placement = Placement.objects.create(pupil=inventory["pupil"], class_group=group, school_year=running)
     other_locker = Locker.objects.create(unit=inventory["locker"].unit, compartment=2)
-    book(placement, other_locker, running)
-    book(inventory["placement"], inventory["locker"], inventory["year"])
+    book(inventory["pupil"], other_locker, running, class_label="6A")
+    book(inventory["pupil"], inventory["locker"], inventory["year"])
 
     SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
     data = client.get("/api/v1/overview").json()
@@ -191,7 +201,7 @@ def test_withdrawn_release_keeps_one_current_year(client, inventory):
 
 
 def test_overview_never_shows_other_guardians_data(inventory, other_guardian):
-    book(inventory["placement"], inventory["locker"], inventory["year"])
+    book(inventory["pupil"], inventory["locker"], inventory["year"])
     other = Client()
     other.force_login(other_guardian)
     data = other.get("/api/v1/overview").json()
@@ -228,6 +238,6 @@ def test_dashboard_seed_reruns_after_rollover():
         call_command("seed_dashboard_scenarios", stdout=io.StringIO())
     mila = Pupil.objects.get(first_name="Mila")
     assert all(
-        Booking.objects.filter(placement=placement, status=Booking.Status.CONFIRMED).count() <= 1
-        for placement in Placement.objects.filter(pupil=mila)
+        Booking.objects.filter(pupil=mila, school_year=year, status=Booking.Status.CONFIRMED).count() <= 1
+        for year in SchoolYear.objects.filter(school=mila.school)
     )
