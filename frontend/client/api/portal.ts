@@ -28,3 +28,40 @@ export async function getOverview(): Promise<OverviewResult> {
         return { kind: 'unavailable' };
     }
 }
+
+export type ClassOption = { id: string; label: string };
+export type ClassYearOption = { id: string; label: string; classes: ClassOption[] };
+export type ClassOptionsResult = { kind: 'ok'; years: ClassYearOption[] } | { kind: 'unavailable' };
+
+export async function getClassOptions(): Promise<ClassOptionsResult> {
+    try {
+        const response = await fetch('/api/v1/pupil-class-options', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        if (!response.ok) return { kind: 'unavailable' };
+        return { kind: 'ok', years: await response.json() };
+    } catch {
+        return { kind: 'unavailable' };
+    }
+}
+
+export type NewChild = { first_name: string; last_name: string; class_id: string | null };
+// 'invalid' (404/422): the chosen class is unknown or no longer selectable.
+export type AddChildResult = { kind: 'ok' } | { kind: 'invalid' } | { kind: 'unavailable' };
+
+// Read per request because login rotates the token.
+const csrfToken = () => document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] ?? '';
+
+export async function addChild(child: NewChild): Promise<AddChildResult> {
+    try {
+        const response = await fetch('/api/v1/pupils', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+            body: JSON.stringify(child),
+        });
+        if (response.ok) return { kind: 'ok' };
+        if (response.status === 404 || response.status === 422) return { kind: 'invalid' };
+        return { kind: 'unavailable' };
+    } catch {
+        return { kind: 'unavailable' };
+    }
+}
