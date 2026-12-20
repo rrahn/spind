@@ -44,6 +44,8 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: uv sync --locked
+      - name: Lint backend
+        run: uv run --no-sync ruff check .
       - name: Run backend tests
         run: uv run --no-sync pytest
 
@@ -68,6 +70,10 @@ jobs:
         run: corepack enable
       - name: Install dependencies
         run: yarn install --immutable
+      - name: Lint frontend
+        run: yarn lint
+      - name: Type-check frontend
+        run: yarn typecheck
       - name: Install Chromium for browser auth tests
         run: yarn playwright install --with-deps chromium
       - name: Start edge smoke-test stack

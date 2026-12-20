@@ -38,8 +38,19 @@ locker_tools = ["templates/*.j2"]
 dev = [
     "pytest>=8",
     "pytest-django>=4.11,<5",
+    "ruff==0.17.8",
 ]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "locker_tools.web.settings_test"
 testpaths = ["tests"]
+
+[tool.ruff]
+# Matches the existing code; only import sorting wraps lines (E501 is not enabled).
+line-length = 120
+
+[tool.ruff.lint]
+# Keep wildcard imports explicit; settings_test intentionally imports Django settings.
+extend-select = ["F403"]
+# Django Meta options, migration operations and Ninja schema fields are declarative class attributes, not shared mutable state.
+ignore = ["RUF012"]

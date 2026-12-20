@@ -1,5 +1,7 @@
 {
     "compilerOptions": {
+        "noEmit": true /* Type-check only (`yarn typecheck`); webpack builds with tsconfig.build.json. */,
+        "allowImportingTsExtensions": true /* Node's test runner needs explicit `.ts` imports in *.test.mts. */,
         "noImplicitAny": true,
         "module": "commonjs",
         "allowJs": true,

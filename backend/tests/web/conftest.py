@@ -7,8 +7,16 @@ from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.booking.models import (
-    ClassGroup, Classroom, Floor, Locker, LockerUnit,
-    Placement, Pupil, School, SchoolYear, User,
+    ClassGroup,
+    Classroom,
+    Floor,
+    Locker,
+    LockerUnit,
+    Placement,
+    Pupil,
+    School,
+    SchoolYear,
+    User,
 )
 
 
