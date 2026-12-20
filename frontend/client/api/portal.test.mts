@@ -1,6 +1,6 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { addChild, changeChildClass, getClassOptions, getOverview } from './portal.ts';
+import { addChild, getClassOptions, getOverview, updateChild } from './portal.ts';
 
 function respondWith(status: number, body: unknown = {}) {
     globalThis.fetch = async () => new Response(JSON.stringify(body), { status });
@@ -81,36 +81,31 @@ describe('adding a child', () => {
     });
 });
 
-describe('changing the class of a child', () => {
+describe('updating the details of a child', () => {
     beforeEach(signedInWithCsrfToken);
+    const details = { first_name: 'Mila', last_name: 'Neu', class_id: 'c2' };
 
-    test('puts the chosen class with the current CSRF token', async () => {
+    test('puts all details of the child with the current CSRF token', async () => {
         recordAndRespondWith(200, { id: 'p1' });
-        assert.deepEqual(await changeChildClass('p1', 'c2'), { kind: 'ok' });
+        assert.deepEqual(await updateChild('p1', details), { kind: 'ok' });
         const [call] = calls;
-        assert.equal(call.url, '/api/v1/pupils/p1/class');
+        assert.equal(call.url, '/api/v1/pupils/p1');
         assert.equal(call.init.method, 'PUT');
         assert.equal((call.init.headers as Record<string, string>)['X-CSRFToken'], 'current-token');
-        assert.deepEqual(JSON.parse(String(call.init.body)), { class_id: 'c2' });
+        assert.deepEqual(JSON.parse(String(call.init.body)), details);
     });
 
-    test('an unknown class is sent as null', async () => {
-        recordAndRespondWith(200, { id: 'p1' });
-        assert.deepEqual(await changeChildClass('p1', null), { kind: 'ok' });
-        assert.deepEqual(JSON.parse(String(calls[0].init.body)), { class_id: null });
-    });
-
-    test('a class the server no longer offers or a child that is gone is reported as invalid', async () => {
+    test('rejected details or a child that is gone are reported as invalid', async () => {
         recordAndRespondWith(422, { detail: 'Choose a class from a selectable school year.' });
-        assert.deepEqual(await changeChildClass('p1', 'gone'), { kind: 'invalid' });
+        assert.deepEqual(await updateChild('p1', details), { kind: 'invalid' });
         recordAndRespondWith(404, { detail: 'Not Found' });
-        assert.deepEqual(await changeChildClass('gone', 'c2'), { kind: 'invalid' });
+        assert.deepEqual(await updateChild('gone', details), { kind: 'invalid' });
     });
 
     test('server errors and network failures are reported as unavailable', async () => {
         recordAndRespondWith(503);
-        assert.deepEqual(await changeChildClass('p1', null), { kind: 'unavailable' });
+        assert.deepEqual(await updateChild('p1', details), { kind: 'unavailable' });
         globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
-        assert.deepEqual(await changeChildClass('p1', null), { kind: 'unavailable' });
+        assert.deepEqual(await updateChild('p1', details), { kind: 'unavailable' });
     });
 });

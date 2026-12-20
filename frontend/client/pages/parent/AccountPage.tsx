@@ -9,7 +9,7 @@ import './Dashboard.css';
 import AccountMenu from './AccountMenu';
 import { LoginState } from './LoginPage';
 import { BookingsPanel, ChildrenList } from './OverviewPanels';
-import ChangeChildClassDialog from './ChangeChildClassDialog';
+import EditChildDialog from './EditChildDialog';
 
 export default function AccountPage() {
     const navigate = useNavigate();
@@ -56,10 +56,10 @@ export default function AccountPage() {
                 <button type="button" className="pp-primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Wird abgemeldet …' : 'Abmelden'}</button>
             </section>}
             {overview && <div className="pp-management-layout">
-                <ChildrenList items={overview.children} onChildAdded={loadOverview} onChangeClass={setEditingChild} />
-                <BookingsPanel overview={overview} onChangeClass={setEditingChild} />
+                <ChildrenList items={overview.children} onChildAdded={loadOverview} onEditChild={setEditingChild} />
+                <BookingsPanel overview={overview} onEditChild={setEditingChild} />
             </div>}
-            {editingChild && <ChangeChildClassDialog
+            {editingChild && <EditChildDialog
                 key={editingChild.id}
                 child={editingChild}
                 onClose={() => setEditingChild(undefined)}
