@@ -98,6 +98,7 @@ def guardian_overview(user):
             "id": pupil.pk,
             "first_name": pupil.first_name,
             "last_name": pupil.last_name,
+            "class_id": current_class.pk if current_class else None,
             "class_label": current_class.label if current_class else None,
             "classroom": current_class.classroom.label if current_class else None,
             "can_book": (
