@@ -284,6 +284,13 @@ def put_class(client, pupil, class_id):
 
 
 class TestChangePupilClass:
+    @pytest.fixture(autouse=True)
+    def set_inventory_year_relative_to_today(self, inventory):
+        today = timezone.localdate()
+        inventory["year"].access_starts = today - timedelta(days=200)
+        inventory["year"].access_ends = today + timedelta(days=165)
+        inventory["year"].save(update_fields=["access_starts", "access_ends"])
+
     def test_choosing_a_class_lets_the_child_book(self, client, inventory, guardian):
         pupil = Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Unknown", last_name="Class")
 
@@ -310,6 +317,40 @@ class TestChangePupilClass:
         assert put_class(other, inventory["pupil"], None).status_code == 404
         inventory["pupil"].refresh_from_db()
         assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_signed_out_guardian_cannot_change_class(self, inventory):
+        assert put_class(Client(), inventory["pupil"], None).status_code == 401
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_unverified_guardian_cannot_change_class(self, guardian, inventory):
+        EmailAddress.objects.filter(user=guardian).update(verified=False)
+        unverified = Client()
+        unverified.force_login(guardian)
+
+        assert put_class(unverified, inventory["pupil"], None).status_code == 403
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_class_change_requires_csrf_and_accepts_a_valid_token(self, guardian, inventory):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(guardian)
+        path = f"/api/v1/pupils/{inventory['pupil'].pk}/class"
+        payload = json.dumps({"class_id": None})
+
+        rejected = csrf_client.put(path, data=payload, content_type="application/json")
+        assert rejected.status_code == 403
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+        assert csrf_client.get("/_allauth/browser/v1/config").status_code == 200
+        accepted = csrf_client.put(
+            path, data=payload, content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_client.cookies["csrftoken"].value,
+        )
+        assert accepted.status_code == 200
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class is None
 
     def test_class_from_a_past_year_is_rejected(self, client, inventory):
         past = SchoolYear.objects.create(
