@@ -276,6 +276,117 @@ class TestPupilClassSelection:
         assert client.get("/api/v1/pupils").json()["count"] == 1
 
 
+def put_class(client, pupil, class_id):
+    return client.put(
+        f"/api/v1/pupils/{pupil.pk}/class",
+        data=json.dumps({"class_id": str(class_id) if class_id else None}), content_type="application/json",
+    )
+
+
+class TestChangePupilClass:
+    @pytest.fixture(autouse=True)
+    def set_inventory_year_relative_to_today(self, inventory):
+        today = timezone.localdate()
+        inventory["year"].access_starts = today - timedelta(days=200)
+        inventory["year"].access_ends = today + timedelta(days=165)
+        inventory["year"].save(update_fields=["access_starts", "access_ends"])
+
+    def test_choosing_a_class_lets_the_child_book(self, client, inventory, guardian):
+        pupil = Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Unknown", last_name="Class")
+
+        response = put_class(client, pupil, inventory["group"].pk)
+
+        assert response.status_code == 200
+        assert response.json()["current_class"] == {
+            "id": str(inventory["group"].pk), "label": "7A", "school_year_id": str(inventory["year"].pk),
+        }
+        children = {child["first_name"]: child for child in client.get("/api/v1/overview").json()["children"]}
+        assert (children["Unknown"]["class_label"], children["Unknown"]["can_book"]) == ("7A", True)
+
+    def test_class_can_be_reset_to_unknown(self, client, inventory):
+        response = put_class(client, inventory["pupil"], None)
+
+        assert response.status_code == 200
+        assert response.json()["current_class"] is None
+        assert client.get("/api/v1/pupils").json()["items"][0]["current_class"] is None
+
+    def test_child_of_another_guardian_is_not_found(self, inventory, other_guardian):
+        other = Client()
+        other.force_login(other_guardian)
+
+        assert put_class(other, inventory["pupil"], None).status_code == 404
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_signed_out_guardian_cannot_change_class(self, inventory):
+        assert put_class(Client(), inventory["pupil"], None).status_code == 401
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_unverified_guardian_cannot_change_class(self, guardian, inventory):
+        EmailAddress.objects.filter(user=guardian).update(verified=False)
+        unverified = Client()
+        unverified.force_login(guardian)
+
+        assert put_class(unverified, inventory["pupil"], None).status_code == 403
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_class_change_requires_csrf_and_accepts_a_valid_token(self, guardian, inventory):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(guardian)
+        path = f"/api/v1/pupils/{inventory['pupil'].pk}/class"
+        payload = json.dumps({"class_id": None})
+
+        rejected = csrf_client.put(path, data=payload, content_type="application/json")
+        assert rejected.status_code == 403
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+        assert csrf_client.get("/_allauth/browser/v1/config").status_code == 200
+        accepted = csrf_client.put(
+            path, data=payload, content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_client.cookies["csrftoken"].value,
+        )
+        assert accepted.status_code == 200
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class is None
+
+    def test_class_from_a_past_year_is_rejected(self, client, inventory):
+        past = SchoolYear.objects.create(
+            school=inventory["school"], label="2025/26", access_starts=date(2025, 8, 1), access_ends=date(2026, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=600), price_cents=2000,
+        )
+        past_class = ClassGroup.objects.create(school_year=past, label="6A", classroom=inventory["room"])
+
+        assert put_class(client, inventory["pupil"], past_class.pk).status_code == 422
+        inventory["pupil"].refresh_from_db()
+        assert inventory["pupil"].current_class == inventory["group"]
+
+    def test_class_of_another_school_is_rejected(self, client, inventory, settings):
+        settings.GUARDIAN_SCHOOL_SLUG = inventory["school"].slug
+        other = School.objects.create(name="Other school", slug="other-school")
+        year = SchoolYear.objects.create(
+            school=other, label="2027/28", access_starts=date(2027, 8, 1), access_ends=date(2028, 8, 1),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        room = Classroom.objects.create(floor=Floor.objects.create(school=other, label="Ground", level=0), label="1")
+        foreign_class = ClassGroup.objects.create(school_year=year, label="7A", classroom=room)
+
+        assert put_class(client, inventory["pupil"], foreign_class.pk).status_code == 422
+
+    def test_unknown_class_id_is_not_found(self, client, inventory):
+        assert put_class(client, inventory["pupil"], uuid4()).status_code == 404
+
+    def test_changing_the_class_keeps_the_class_of_an_active_hold(self, client, inventory):
+        created = hold(client, inventory).json()
+        other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
+
+        assert put_class(client, inventory["pupil"], other_class.pk).status_code == 200
+        assert client.get("/api/v1/holds").json()["items"][0]["class_label"] == "7A"
+        assert hold(client, inventory).json()["id"] == created["id"]
+
+
 def test_inventory_uuid_and_staff_gate(client, inventory, guardian):
     response = client.get(f"/api/v1/inventory/{inventory['school'].pk}")
     assert response.status_code == 200

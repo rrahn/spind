@@ -1,6 +1,6 @@
 // Guardian portal data from the Django Ninja API, reached same-origin via the Caddy edge.
 
-export type Child = { id: string; first_name: string; last_name: string; class_label: string | null; classroom: string | null; can_book: boolean };
+export type Child = { id: string; first_name: string; last_name: string; class_id: string | null; class_label: string | null; classroom: string | null; can_book: boolean };
 export type BookingStatus = 'confirmed' | 'cancelled' | 'ended';
 export type OverviewBooking = {
     id: string; pupil_id: string; child_name: string; locker: string; location: string;
@@ -50,13 +50,13 @@ export type AddChildResult = { kind: 'ok' } | { kind: 'invalid' } | { kind: 'una
 // Read per request because login rotates the token.
 const csrfToken = () => document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] ?? '';
 
-export async function addChild(child: NewChild): Promise<AddChildResult> {
+async function send(method: 'POST' | 'PUT', path: string, body: unknown): Promise<AddChildResult> {
     try {
-        const response = await fetch('/api/v1/pupils', {
-            method: 'POST',
+        const response = await fetch(path, {
+            method,
             credentials: 'same-origin',
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-            body: JSON.stringify(child),
+            body: JSON.stringify(body),
         });
         if (response.ok) return { kind: 'ok' };
         if (response.status === 404 || response.status === 422) return { kind: 'invalid' };
@@ -64,4 +64,15 @@ export async function addChild(child: NewChild): Promise<AddChildResult> {
     } catch {
         return { kind: 'unavailable' };
     }
+}
+
+export function addChild(child: NewChild): Promise<AddChildResult> {
+    return send('POST', '/api/v1/pupils', child);
+}
+
+// 'invalid' (404/422): the child is gone, or the chosen class is unknown or no longer selectable.
+export type ChangeClassResult = AddChildResult;
+
+export function changeChildClass(childId: string, classId: string | null): Promise<ChangeClassResult> {
+    return send('PUT', `/api/v1/pupils/${encodeURIComponent(childId)}/class`, { class_id: classId });
 }

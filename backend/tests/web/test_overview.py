@@ -59,7 +59,7 @@ def test_released_year_offers_booking_per_child_in_a_class_of_that_year(client, 
     [child] = data["children"]
     assert child == {
         "id": str(inventory["pupil"].pk), "first_name": "Synthetic", "last_name": "Pupil",
-        "class_label": "7A", "classroom": "101", "can_book": True,
+        "class_id": str(inventory["group"].pk), "class_label": "7A", "classroom": "101", "can_book": True,
     }
 
 
@@ -67,6 +67,7 @@ def test_child_with_unknown_class_cannot_book(client, inventory, guardian):
     Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Unplaced", last_name="Child")
     children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
     assert children["Unplaced"]["can_book"] is False and children["Unplaced"]["class_label"] is None
+    assert children["Unplaced"]["class_id"] is None
 
 
 def test_child_in_a_class_of_another_year_cannot_book(client, inventory, guardian):

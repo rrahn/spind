@@ -97,6 +97,10 @@ class PupilIn(Schema):
     class_id: UUID | None = None
 
 
+class PupilClassIn(Schema):
+    class_id: UUID | None
+
+
 class PlacementIn(Schema):
     class_group_id: UUID
 
@@ -406,6 +410,18 @@ def pupil_class_options(request):
     ]
 
 
+def selectable_class(school, class_id):
+    """Return the class a guardian may choose for a pupil of `school`, or None for an unknown class."""
+    if class_id is None:
+        return None
+    group = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=class_id)
+    if group.school_year.school_id != school.pk:
+        raise HttpError(422, "Pupil and class must belong to the same school.")
+    if group.school_year_id not in {year.pk for year in selectable_school_years(school, database_now())}:
+        raise HttpError(422, "Choose a class from a selectable school year.")
+    return group
+
+
 @api.post("/pupils", response=PupilOut)
 def add_pupil(request, payload: PupilIn):
     verified_guardian(request)
@@ -415,15 +431,25 @@ def add_pupil(request, payload: PupilIn):
     with transaction.atomic():
         school = School.objects.select_for_update().get(pk=school.pk)
         data = payload.model_dump(exclude={"class_id"})
-        if payload.class_id is not None:
-            current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
-            if current_class.school_year.school_id != school.pk:
-                raise HttpError(422, "Pupil and class must belong to the same school.")
-            selectable_year_ids = {year.pk for year in selectable_school_years(school, database_now())}
-            if current_class.school_year_id not in selectable_year_ids:
-                raise HttpError(422, "Choose a class from a selectable school year.")
-            data["current_class"] = current_class
+        data["current_class"] = selectable_class(school, payload.class_id)
         return create(Pupil, {**data, "school": school, "guardian": request.user})
+
+
+@api.put("/pupils/{pupil_id}/class", response=PupilOut)
+def change_pupil_class(request, pupil_id: UUID, payload: PupilClassIn):
+    verified_guardian(request)
+    with transaction.atomic():
+        pupils = Pupil.objects.select_for_update()
+        if payload.class_id is None:
+            pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
+            pupil.current_class = None
+        else:
+            pupil = get_object_or_404(
+                pupils.select_related("school"), pk=pupil_id, guardian=request.user,
+            )
+            pupil.current_class = selectable_class(pupil.school, payload.class_id)
+        pupil.save(update_fields=["current_class"])
+        return pupil
 
 
 @api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])
@@ -484,6 +510,7 @@ class GuardianOut(Schema):
 class ChildOut(IdOut):
     first_name: str
     last_name: str
+    class_id: UUID | None
     class_label: str | None
     classroom: str | None
     can_book: bool
