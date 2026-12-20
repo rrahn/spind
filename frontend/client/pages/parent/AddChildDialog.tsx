@@ -64,6 +64,7 @@ export default function AddChildDialog({ onAdded }: { onAdded: () => void }) {
                     optionsUnavailable={optionsUnavailable}
                     yearId={form.year_id}
                     classId={form.class_id}
+                    describedBy="pp-add-child-class-note"
                     onYearChange={yearId => setForm(current => ({ ...current, year_id: yearId, class_id: '' }))}
                     onClassChange={class_id => setForm(current => ({ ...current, class_id }))}
                 />

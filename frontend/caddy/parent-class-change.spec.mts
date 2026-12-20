@@ -83,6 +83,16 @@ test.describe('guardian class changes', () => {
         await expect.poll(() => savedClassId).toBeNull();
     });
 
+    test('describes the class requirement for screen readers when adding a child', async ({ page }) => {
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(child) }));
+        await page.route('**/api/v1/pupil-class-options', route => route.fulfill({ json: classYears }));
+
+        await page.goto('/konto');
+        await page.getByRole('button', { name: 'Kind hinzufügen' }).click();
+        await expect(page.getByRole('dialog').getByLabel('Klasse'))
+            .toHaveAccessibleDescription('Ein Schließfach kannst du erst buchen, wenn die Klasse bekannt ist.');
+    });
+
     test('names each child that needs a class and skips children already booked for the released year', async ({ page }) => {
         const unplaced = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
         const children = [

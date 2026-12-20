@@ -28,6 +28,7 @@ type Props = {
     yearId: string;
     classId: string;
     currentClassLabel?: string | null;
+    describedBy?: string;
     onYearChange: (yearId: string) => void;
     onClassChange: (classId: string) => void;
 };
@@ -39,6 +40,7 @@ export default function ClassPicker({
     yearId,
     classId,
     currentClassLabel,
+    describedBy,
     onYearChange,
     onClassChange,
 }: Props) {
@@ -61,6 +63,7 @@ export default function ClassPicker({
             id={`${idPrefix}-class`}
             name={`${idPrefix}-class`}
             value={classId}
+            aria-describedby={describedBy}
             onChange={event => onClassChange(event.target.value)}
         >
             <option value="">Klasse noch unbekannt</option>
