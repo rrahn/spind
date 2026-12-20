@@ -61,7 +61,7 @@ def inventory(db, guardian):
     group = ClassGroup.objects.create(school_year=year, label="7A", classroom=room)
     unit = LockerUnit.objects.create(floor=floor, number=1)
     locker = Locker.objects.create(unit=unit, compartment=1)
-    pupil = Pupil.objects.create(guardian=guardian, school=school, first_name="Synthetic", last_name="Pupil")
+    pupil = Pupil.objects.create(guardian=guardian, school=school, first_name="Synthetic", last_name="Pupil", current_class=group)
     placement = Placement.objects.create(pupil=pupil, class_group=group, school_year=year)
     return {
         "school": school, "year": year, "floor": floor, "room": room,

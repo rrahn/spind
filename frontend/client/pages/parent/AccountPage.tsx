@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { allauth } from '../../api/allauth';
 import { getOverview, Overview } from '../../api/portal';
@@ -16,15 +16,20 @@ export default function AccountPage() {
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
     const [forbidden, setForbidden] = useState(false);
+    const overviewRequest = useRef(0);
 
-    useEffect(() => {
+    const loadOverview = useCallback(() => {
+        const request = ++overviewRequest.current;
         getOverview().then(result => {
+            if (request !== overviewRequest.current) return;
             if (result.kind === 'ok') setOverview(result.overview);
             else if (result.kind === 'forbidden') setForbidden(true);
             else if (result.kind === 'signed-out') navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
             else setError('Deine Übersicht konnte nicht geladen werden. Bitte versuche es später erneut.');
         });
     }, [navigate]);
+
+    useEffect(loadOverview, [loadOverview]);
 
     async function signOut() {
         setSigningOut(true);
@@ -49,7 +54,7 @@ export default function AccountPage() {
                 <button type="button" className="pp-primary" onClick={signOut} disabled={signingOut}>{signingOut ? 'Wird abgemeldet …' : 'Abmelden'}</button>
             </section>}
             {overview && <div className="pp-management-layout">
-                <ChildrenList items={overview.children} />
+                <ChildrenList items={overview.children} onChildAdded={loadOverview} />
                 <BookingsPanel overview={overview} />
             </div>}
         </main>

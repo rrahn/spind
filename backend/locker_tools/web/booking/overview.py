@@ -2,7 +2,7 @@
 
 from django.conf import settings
 
-from .models import Booking, Placement, Pupil, School, SchoolYear
+from .models import Booking, ClassGroup, Placement, Pupil, School, SchoolYear
 from .services import database_now
 
 ACTIVE = (Booking.Status.CONFIRMED,)
@@ -39,6 +39,32 @@ def active_year(school, released, today):
     return SchoolYear.objects.filter(school=school, access_starts__lte=today).order_by("-access_starts").first()
 
 
+def selectable_school_years(school, now):
+    """Return configured current/upcoming years available for guardian class selection."""
+    if school is None:
+        return []
+
+    today = now.date()
+    current = (
+        SchoolYear.objects.filter(school=school, access_starts__lte=today, access_ends__gt=today)
+        .order_by("-access_starts").first()
+    )
+    upcoming = (
+        SchoolYear.objects.filter(school=school, access_starts__gt=today)
+        .order_by("access_starts").first()
+    )
+    if upcoming and upcoming.booking_enabled and upcoming.booking_opens <= now:
+        candidates = [upcoming]
+    else:
+        candidates = [year for year in (current, upcoming) if year is not None]
+
+    configured_year_ids = set(
+        ClassGroup.objects.filter(school_year__in=candidates)
+        .values_list("school_year_id", flat=True).distinct()
+    )
+    return [year for year in candidates if year.pk in configured_year_ids]
+
+
 def locker_label(locker):
     return f"{locker.unit.number}-{locker.compartment:02d}"
 
@@ -49,13 +75,15 @@ def guardian_overview(user):
     school = guardian_school()
     year = released_year(school, now)
     current_year = active_year(school, year, today)
-    pupils = list(Pupil.objects.filter(guardian=user).order_by("first_name", "last_name", "id"))
+    pupils = list(
+        Pupil.objects.filter(guardian=user).select_related("current_class__classroom")
+        .order_by("first_name", "last_name", "id")
+    )
     placements = (
         Placement.objects.filter(pupil__in=pupils)
         .select_related("class_group__classroom", "school_year")
         .order_by("school_year__access_starts")
     )
-    latest = {placement.pupil_id: placement for placement in placements}
     in_current = {placement.pupil_id: placement for placement in placements if current_year and placement.school_year_id == current_year.pk}
     bookings = list(
         Booking.objects.filter(placement__pupil__guardian=user).exclude(status=Booking.Status.PENDING)
@@ -71,13 +99,13 @@ def guardian_overview(user):
     released_booked = {b.placement.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
 
     def child(pupil):
-        placement = in_current.get(pupil.pk) or latest.get(pupil.pk)
+        current_class = pupil.current_class
         return {
             "id": pupil.pk,
             "first_name": pupil.first_name,
             "last_name": pupil.last_name,
-            "class_label": placement.class_group.label if placement else None,
-            "classroom": placement.class_group.classroom.label if placement else None,
+            "class_label": current_class.label if current_class else None,
+            "classroom": current_class.classroom.label if current_class else None,
             "can_book": year is not None and pupil.pk in in_current and pupil.pk not in released_booked,
         }
 

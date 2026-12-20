@@ -24,8 +24,17 @@ from .booking.models import (
     SchoolYear,
     SupportTicket,
 )
-from .booking.overview import guardian_overview
-from .booking.services import acquire_hold, database_now, release_hold, verified_guardian
+from .booking.overview import (
+    guardian_overview,
+    guardian_school,
+    selectable_school_years,
+)
+from .booking.services import (
+    acquire_hold,
+    database_now,
+    release_hold,
+    verified_guardian,
+)
 from .ras_simulator.api import router as ras_simulator_router
 
 api = NinjaAPI(title="School locker Python API", version="1", urls_namespace="api-v1", auth=django_auth)
@@ -83,9 +92,9 @@ class LockerIn(Schema):
 
 
 class PupilIn(Schema):
-    school_id: UUID
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
+    class_id: UUID | None = None
 
 
 class PlacementIn(Schema):
@@ -106,10 +115,25 @@ class IdOut(Schema):
     id: UUID
 
 
+class CurrentClassOut(IdOut):
+    label: str
+    school_year_id: UUID
+
+
+class ClassOptionOut(IdOut):
+    label: str
+
+
+class PupilClassYearOptionOut(IdOut):
+    label: str
+    classes: list[ClassOptionOut]
+
+
 class PupilOut(IdOut):
     school_id: UUID
     first_name: str
     last_name: str
+    current_class: CurrentClassOut | None
 
 
 class PlacementOut(IdOut):
@@ -360,11 +384,44 @@ def pupils(request):
     return Pupil.objects.filter(guardian=request.user).order_by("id")
 
 
+@api.get("/pupil-class-options", response=list[PupilClassYearOptionOut])
+def pupil_class_options(request):
+    verified_guardian(request)
+    years = selectable_school_years(guardian_school(), database_now())
+    classes = list(
+        ClassGroup.objects.filter(school_year__in=years).order_by("school_year__access_starts", "label")
+    )
+    classes_by_year = {}
+    for group in classes:
+        classes_by_year.setdefault(group.school_year_id, []).append(group)
+    return [
+        {
+            "id": year.pk,
+            "label": year.label,
+            "classes": [{"id": group.pk, "label": group.label} for group in classes_by_year[year.pk]],
+        }
+        for year in years
+    ]
+
+
 @api.post("/pupils", response=PupilOut)
 def add_pupil(request, payload: PupilIn):
     verified_guardian(request)
-    get_object_or_404(School, pk=payload.school_id)
-    return create(Pupil, {**payload.model_dump(), "guardian": request.user})
+    school = guardian_school()
+    if school is None:
+        raise HttpError(503, "No school is configured for the guardian portal.")
+    with transaction.atomic():
+        school = School.objects.select_for_update().get(pk=school.pk)
+        data = payload.model_dump(exclude={"class_id"})
+        if payload.class_id is not None:
+            current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
+            if current_class.school_year.school_id != school.pk:
+                raise HttpError(422, "Pupil and class must belong to the same school.")
+            selectable_year_ids = {year.pk for year in selectable_school_years(school, database_now())}
+            if current_class.school_year_id not in selectable_year_ids:
+                raise HttpError(422, "Choose a class from a selectable school year.")
+            data["current_class"] = current_class
+        return create(Pupil, {**data, "school": school, "guardian": request.user})
 
 
 @api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])
@@ -382,7 +439,12 @@ def add_placement(request, pupil_id: UUID, payload: PlacementIn):
         group = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_group_id)
         if pupil.school_id != group.school_year.school_id:
             raise HttpError(422, "Pupil and class must belong to the same school.")
-        return create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
+        placement = create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
+        current = pupil.current_class
+        if current is None or group.school_year.access_starts >= current.school_year.access_starts:
+            pupil.current_class = group
+            pupil.save(update_fields=["current_class"])
+        return placement
 
 
 @api.post("/holds", response=HoldOut)

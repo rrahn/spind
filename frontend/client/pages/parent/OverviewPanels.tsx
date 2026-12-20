@@ -1,5 +1,6 @@
 import React from 'react';
 import { Child, Overview, OverviewBooking } from '../../api/portal';
+import AddChildDialog from './AddChildDialog';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -7,7 +8,7 @@ function Field({ caption, children }: { caption: string; children: React.ReactNo
     return <div><dt>{caption}</dt><dd>{children}</dd></div>;
 }
 
-export function ChildrenList({ items }: { items: Child[] }) {
+export function ChildrenList({ items, onChildAdded }: { items: Child[]; onChildAdded: () => void }) {
     return <aside className="pp-management-sidebar" aria-labelledby="pp-children-heading">
         <div className="pp-section-heading"><h2 id="pp-children-heading">Meine Kinder</h2><span className="pp-count">{items.length}</span></div>
         {items.length ? <div className="pp-profile-list">{items.map(child => <article key={child.id} className="pp-profile">
@@ -16,6 +17,7 @@ export function ChildrenList({ items }: { items: Child[] }) {
                 <p className="pp-profile-meta">{child.class_label ? `Klasse ${child.class_label} · Raum ${child.classroom}` : 'Noch keiner Klasse zugeordnet'}</p>
             </div></div>
         </article>)}</div> : <p className="pp-profile-empty">Noch keine Kinder registriert. Lege zuerst ein Kinderprofil an, danach kannst du ein Schließfach buchen.</p>}
+        <AddChildDialog onAdded={onChildAdded} />
     </aside>;
 }
 
