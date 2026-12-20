@@ -54,7 +54,7 @@ export default function EditChildDialog({
             const loaded = await loadOptions();
             if (loaded) setForm(current => ({ ...current, year_id: loaded[0]?.id ?? '', class_id: '' }));
         } else if (result.kind === 'invalid') {
-            setError('Bitte prüfe Vor- und Nachnamen.');
+            setError('Die Angaben konnten nicht gespeichert werden. Bitte prüfe Vor- und Nachnamen oder lade die Seite neu.');
         } else {
             setError('Die Angaben konnten nicht gespeichert werden. Bitte versuche es später erneut.');
         }

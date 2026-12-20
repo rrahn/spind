@@ -67,6 +67,20 @@ test.describe('guardian edits child details', () => {
         await expect.poll(() => overviewRequests).toBeGreaterThan(requestsBeforeSave);
     });
 
+    test('asks to check the names or reload when a save without a class is rejected', async ({ page }) => {
+        const unplacedChild = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(unplacedChild) }));
+        await page.route('**/api/v1/pupil-class-options', route => route.fulfill({ json: classYears }));
+        await page.route('**/api/v1/pupils/p1', route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }));
+
+        await page.goto('/konto');
+        await page.getByRole('button', { name: 'Bearbeiten' }).click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
+
+        await expect(page.getByRole('dialog').getByRole('alert'))
+            .toHaveText('Die Angaben konnten nicht gespeichert werden. Bitte prüfe Vor- und Nachnamen oder lade die Seite neu.');
+    });
+
     test('blocks booking for a child without a class and leads to the class dialog', async ({ page }) => {
         const unplacedChild = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
         let savedClassId: string | null | undefined;
