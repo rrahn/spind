@@ -11,11 +11,14 @@ export default function AddChildDialog({ onAdded }: { onAdded: () => void }) {
     const [optionsUnavailable, setOptionsUnavailable] = useState(false);
     const [error, setError] = useState<string>();
     const [submitting, setSubmitting] = useState(false);
+    const optionsRequest = useRef(0);
 
     async function loadOptions() {
+        const request = ++optionsRequest.current;
         setYears(undefined);
         setOptionsUnavailable(false);
         const result = await getClassOptions();
+        if (request !== optionsRequest.current) return;
         const loaded = result.kind === 'ok' ? result.years : [];
         setOptionsUnavailable(result.kind !== 'ok');
         setYears(loaded);
@@ -34,16 +37,24 @@ export default function AddChildDialog({ onAdded }: { onAdded: () => void }) {
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
+        const firstName = form.first_name.trim();
+        const lastName = form.last_name.trim();
+        if (!firstName || !lastName) {
+            setError('Bitte gib Vor- und Nachnamen ein.');
+            return;
+        }
         setSubmitting(true);
         setError(undefined);
-        const result = await addChild({ first_name: form.first_name.trim(), last_name: form.last_name.trim(), class_id: form.class_id || null });
+        const result = await addChild({ first_name: firstName, last_name: lastName, class_id: form.class_id || null });
         setSubmitting(false);
         if (result.kind === 'ok') {
             dialog.current?.close();
             onAdded();
-        } else if (result.kind === 'invalid') {
+        } else if (result.kind === 'invalid' && form.class_id) {
             setError('Die gewählte Klasse ist nicht mehr verfügbar. Bitte wähle die Klasse erneut.');
             loadOptions();
+        } else if (result.kind === 'invalid') {
+            setError('Bitte prüfe Vor- und Nachnamen.');
         } else {
             setError('Das Kind konnte nicht angelegt werden. Bitte versuche es später erneut.');
         }

@@ -439,7 +439,10 @@ def add_placement(request, pupil_id: UUID, payload: PlacementIn):
         group = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_group_id)
         if pupil.school_id != group.school_year.school_id:
             raise HttpError(422, "Pupil and class must belong to the same school.")
-        return create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
+        placement = create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
+        pupil.current_class = group
+        pupil.save(update_fields=["current_class"])
+        return placement
 
 
 @api.post("/holds", response=HoldOut)

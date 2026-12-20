@@ -79,6 +79,18 @@ class TestOverviewChildClass:
         children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
         assert (children["New"]["class_label"], children["New"]["classroom"]) == ("7A", "101")
 
+    def test_class_assigned_through_placement_shows_that_class(self, client, inventory):
+        pupil = client.post(
+            "/api/v1/pupils", {"first_name": "New", "last_name": "Child"}, content_type="application/json",
+        ).json()
+        response = client.post(
+            f"/api/v1/pupils/{pupil['id']}/placements", {"class_group_id": str(inventory["group"].pk)},
+            content_type="application/json",
+        )
+        assert response.status_code == 200
+        children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
+        assert (children["New"]["class_label"], children["New"]["classroom"]) == ("7A", "101")
+
 
 def test_closed_release_hides_booking_but_keeps_bookings(client, inventory):
     book(inventory["placement"], inventory["locker"], inventory["year"])

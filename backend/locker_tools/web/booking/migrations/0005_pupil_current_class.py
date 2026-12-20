@@ -4,6 +4,15 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+def backfill_current_class(apps, schema_editor):
+    """Use each pupil's latest placement as its current class; pupils without one stay unknown."""
+    Placement = apps.get_model("booking", "Placement")
+    Pupil = apps.get_model("booking", "Pupil")
+    latest = Placement.objects.order_by("pupil_id", "-school_year__access_starts").distinct("pupil_id")
+    for placement in latest:
+        Pupil.objects.filter(pk=placement.pupil_id, current_class__isnull=True).update(current_class_id=placement.class_group_id)
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -16,4 +25,5 @@ class Migration(migrations.Migration):
             name='current_class',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='pupils', to='booking.classgroup'),
         ),
+        migrations.RunPython(backfill_current_class, migrations.RunPython.noop),
     ]
