@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import pytest
 from allauth.account.models import EmailAddress
 from django.db import IntegrityError, transaction
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import Resolver404, resolve, reverse
 from django.utils import timezone
 
@@ -114,6 +114,138 @@ class TestPupilClass:
             "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
             "class_id": str(foreign_class.pk),
         })
+        assert response.status_code == 422
+        assert client.get("/api/v1/pupils").json()["count"] == 1
+
+
+class TestGuardianPupilClassOptions:
+    def test_before_next_year_release_offers_current_and_configured_upcoming_years(self, client, inventory):
+        today = timezone.localdate()
+        current = inventory["year"]
+        current.access_starts = today - timedelta(days=200)
+        current.access_ends = today + timedelta(days=165)
+        current.label = "current"
+        current.save()
+
+        previous = SchoolYear.objects.create(
+            school=inventory["school"], label="previous",
+            access_starts=today - timedelta(days=565), access_ends=today - timedelta(days=200),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        ClassGroup.objects.create(school_year=previous, label="6A", classroom=inventory["room"])
+
+        upcoming = SchoolYear.objects.create(
+            school=inventory["school"], label="upcoming",
+            access_starts=today + timedelta(days=165), access_ends=today + timedelta(days=530),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        upcoming_class = ClassGroup.objects.create(
+            school_year=upcoming, label="8A", classroom=inventory["room"],
+        )
+
+        response = client.get("/api/v1/pupil-class-options")
+
+        assert response.status_code == 200
+        assert response.json() == [
+            {
+                "id": str(current.pk), "label": "current",
+                "classes": [{"id": str(inventory["group"].pk), "label": "7A"}],
+            },
+            {
+                "id": str(upcoming.pk), "label": "upcoming",
+                "classes": [{"id": str(upcoming_class.pk), "label": "8A"}],
+            },
+        ]
+
+    def test_after_upcoming_year_release_offers_only_that_year(self, client, inventory):
+        today = timezone.localdate()
+        current = inventory["year"]
+        current.access_starts = today - timedelta(days=200)
+        current.access_ends = today + timedelta(days=165)
+        current.booking_enabled = False
+        current.save()
+
+        upcoming = SchoolYear.objects.create(
+            school=inventory["school"], label="upcoming",
+            access_starts=today + timedelta(days=165), access_ends=today + timedelta(days=530),
+            booking_opens=timezone.now(), booking_enabled=True, price_cents=2000,
+        )
+        upcoming_class = ClassGroup.objects.create(
+            school_year=upcoming, label="8A", classroom=inventory["room"],
+        )
+
+        response = client.get("/api/v1/pupil-class-options")
+
+        assert response.status_code == 200
+        assert response.json() == [{
+            "id": str(upcoming.pk), "label": "upcoming",
+            "classes": [{"id": str(upcoming_class.pk), "label": "8A"}],
+        }]
+
+    def test_upcoming_year_without_classes_is_not_offered(self, client, inventory):
+        today = timezone.localdate()
+        upcoming = SchoolYear.objects.create(
+            school=inventory["school"], label="upcoming",
+            access_starts=today + timedelta(days=365), access_ends=today + timedelta(days=730),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+
+        response = client.get("/api/v1/pupil-class-options")
+
+        assert response.status_code == 200
+        assert [year["id"] for year in response.json()] == [str(inventory["year"].pk)]
+        assert str(upcoming.pk) not in [year["id"] for year in response.json()]
+
+    def test_class_options_require_verified_guardian(self, guardian):
+        assert Client().get("/api/v1/pupil-class-options").status_code == 401
+
+        EmailAddress.objects.filter(user=guardian).update(verified=False)
+        client = Client()
+        client.force_login(guardian)
+        assert client.get("/api/v1/pupil-class-options").status_code == 403
+
+    def test_class_options_use_configured_guardian_school(self, client, inventory):
+        other = School.objects.create(name="Other school", slug="other-school")
+        today = timezone.localdate()
+        year = SchoolYear.objects.create(
+            school=other, label="other",
+            access_starts=today - timedelta(days=200), access_ends=today + timedelta(days=165),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        group = ClassGroup.objects.create(school_year=year, label="5A", classroom=inventory["room"])
+
+        with override_settings(GUARDIAN_SCHOOL_SLUG=other.slug):
+            response = client.get("/api/v1/pupil-class-options")
+
+        assert response.status_code == 200
+        assert response.json() == [{
+            "id": str(year.pk), "label": "other",
+            "classes": [{"id": str(group.pk), "label": "5A"}],
+        }]
+
+
+class TestPupilClassSelection:
+    def test_pupil_cannot_be_created_with_class_from_past_year(self, client, inventory):
+        today = timezone.localdate()
+        current = inventory["year"]
+        current.access_starts = today - timedelta(days=200)
+        current.access_ends = today + timedelta(days=165)
+        current.save()
+
+        previous = SchoolYear.objects.create(
+            school=inventory["school"], label="previous",
+            access_starts=today - timedelta(days=565), access_ends=today - timedelta(days=200),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        previous_class = ClassGroup.objects.create(
+            school_year=previous, label="6A", classroom=inventory["room"],
+        )
+
+        response = post(client, "/api/v1/pupils", {
+            "school_id": str(inventory["school"].pk), "first_name": "New", "last_name": "Child",
+            "class_id": str(previous_class.pk),
+        })
+
         assert response.status_code == 422
         assert client.get("/api/v1/pupils").json()["count"] == 1
 

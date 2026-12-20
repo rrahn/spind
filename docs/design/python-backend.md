@@ -82,6 +82,7 @@ development edge; Django's port is not published to the host.
 | Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` |
 | Staff | `PATCH /api/v1/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
 | Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
+| Verified guardian | `GET /api/v1/pupil-class-options`: classes in selectable school years |
 | Verified guardian | Create/list own pupils; create/list their school-year placements |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
@@ -96,6 +97,12 @@ Guardian IDs come from the authenticated principal, never a submitted owner ID.
 Unknown and other guardians' pupil/placement/hold IDs return 404. Missing login
 returns 401, unverified mailbox or missing staff role returns 403, invalid
 relationships return 422, and conflicting claims return 409.
+
+Class options include the current and upcoming school years before the upcoming
+year is released for booking, and only the upcoming year once it is released.
+An upcoming year appears only after staff configure at least one class. When
+creating a pupil, an optional `class_id` must refer to a class in these options;
+omitting it leaves the pupil's class unknown.
 
 This is a create/read foundation, not unrestricted CRUD. Pupil transfers,
 deletion, placement changes with existing claims, subgroup eligibility and

@@ -24,8 +24,17 @@ from .booking.models import (
     SchoolYear,
     SupportTicket,
 )
-from .booking.overview import guardian_overview
-from .booking.services import acquire_hold, database_now, release_hold, verified_guardian
+from .booking.overview import (
+    guardian_overview,
+    guardian_school,
+    selectable_school_years,
+)
+from .booking.services import (
+    acquire_hold,
+    database_now,
+    release_hold,
+    verified_guardian,
+)
 from .ras_simulator.api import router as ras_simulator_router
 
 api = NinjaAPI(title="School locker Python API", version="1", urls_namespace="api-v1", auth=django_auth)
@@ -110,6 +119,15 @@ class IdOut(Schema):
 class CurrentClassOut(IdOut):
     label: str
     school_year_id: UUID
+
+
+class ClassOptionOut(IdOut):
+    label: str
+
+
+class PupilClassYearOptionOut(IdOut):
+    label: str
+    classes: list[ClassOptionOut]
 
 
 class PupilOut(IdOut):
@@ -367,17 +385,41 @@ def pupils(request):
     return Pupil.objects.filter(guardian=request.user).order_by("id")
 
 
+@api.get("/pupil-class-options", response=list[PupilClassYearOptionOut])
+def pupil_class_options(request):
+    verified_guardian(request)
+    years = selectable_school_years(guardian_school(), database_now())
+    classes = list(
+        ClassGroup.objects.filter(school_year__in=years).order_by("school_year__access_starts", "label")
+    )
+    classes_by_year = {}
+    for group in classes:
+        classes_by_year.setdefault(group.school_year_id, []).append(group)
+    return [
+        {
+            "id": year.pk,
+            "label": year.label,
+            "classes": [{"id": group.pk, "label": group.label} for group in classes_by_year[year.pk]],
+        }
+        for year in years
+    ]
+
+
 @api.post("/pupils", response=PupilOut)
 def add_pupil(request, payload: PupilIn):
     verified_guardian(request)
-    get_object_or_404(School, pk=payload.school_id)
-    data = payload.model_dump(exclude={"class_id"})
-    if payload.class_id is not None:
-        current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
-        if current_class.school_year.school_id != payload.school_id:
-            raise HttpError(422, "Pupil and class must belong to the same school.")
-        data["current_class"] = current_class
-    return create(Pupil, {**data, "guardian": request.user})
+    with transaction.atomic():
+        get_object_or_404(School.objects.select_for_update(), pk=payload.school_id)
+        data = payload.model_dump(exclude={"class_id"})
+        if payload.class_id is not None:
+            current_class = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_id)
+            if current_class.school_year.school_id != payload.school_id:
+                raise HttpError(422, "Pupil and class must belong to the same school.")
+            selectable_year_ids = {year.pk for year in selectable_school_years(guardian_school(), database_now())}
+            if current_class.school_year_id not in selectable_year_ids:
+                raise HttpError(422, "Choose a class from a selectable school year.")
+            data["current_class"] = current_class
+        return create(Pupil, {**data, "guardian": request.user})
 
 
 @api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])

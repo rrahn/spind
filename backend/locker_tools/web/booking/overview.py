@@ -2,7 +2,7 @@
 
 from django.conf import settings
 
-from .models import Booking, Placement, Pupil, School, SchoolYear
+from .models import Booking, ClassGroup, Placement, Pupil, School, SchoolYear
 from .services import database_now
 
 ACTIVE = (Booking.Status.CONFIRMED,)
@@ -37,6 +37,32 @@ def active_year(school, released, today):
     if school is None:
         return None
     return SchoolYear.objects.filter(school=school, access_starts__lte=today).order_by("-access_starts").first()
+
+
+def selectable_school_years(school, now):
+    """Return configured current/upcoming years available for guardian class selection."""
+    if school is None:
+        return []
+
+    today = now.date()
+    current = (
+        SchoolYear.objects.filter(school=school, access_starts__lte=today)
+        .order_by("-access_starts").first()
+    )
+    upcoming = (
+        SchoolYear.objects.filter(school=school, access_starts__gt=today)
+        .order_by("access_starts").first()
+    )
+    if upcoming and upcoming.booking_enabled and upcoming.booking_opens <= now:
+        candidates = [upcoming]
+    else:
+        candidates = [year for year in (current, upcoming) if year is not None]
+
+    configured_year_ids = set(
+        ClassGroup.objects.filter(school_year__in=candidates)
+        .values_list("school_year_id", flat=True).distinct()
+    )
+    return [year for year in candidates if year.pk in configured_year_ids]
 
 
 def locker_label(locker):
