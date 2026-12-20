@@ -102,7 +102,7 @@ class PlacementIn(Schema):
 
 
 class HoldIn(Schema):
-    placement_id: UUID
+    pupil_id: UUID
     locker_id: UUID
 
 
@@ -144,8 +144,9 @@ class PlacementOut(IdOut):
 
 class HoldOut(IdOut):
     locker_id: UUID = Field(alias="slot.locker_id")
-    placement_id: UUID
-    school_year_id: UUID = Field(alias="slot.school_year_id")
+    pupil_id: UUID
+    school_year_id: UUID
+    class_label: str
     expires_at: datetime
     status: str
 
@@ -158,8 +159,9 @@ class HoldOut(IdOut):
 
 class BookingOut(IdOut):
     locker_id: UUID = Field(alias="slot.locker_id")
-    placement_id: UUID
-    school_year_id: UUID = Field(alias="slot.school_year_id")
+    pupil_id: UUID
+    school_year_id: UUID
+    class_label: str
     status: str
     amount_cents: int
     currency: str
@@ -450,14 +452,14 @@ def add_placement(request, pupil_id: UUID, payload: PlacementIn):
 @api.post("/holds", response=HoldOut)
 def add_hold(request, payload: HoldIn):
     verified_guardian(request)
-    return acquire_hold(request.user, payload.placement_id, payload.locker_id)
+    return acquire_hold(request.user, payload.pupil_id, payload.locker_id)
 
 
 @api.get("/holds", response=list[HoldOut])
 @paginate
 def holds(request):
     verified_guardian(request)
-    return Hold.objects.filter(placement__pupil__guardian=request.user).select_related("slot").order_by("-created_at")
+    return Hold.objects.filter(pupil__guardian=request.user).select_related("slot").order_by("-created_at")
 
 
 @api.post("/holds/{hold_id}/release", response=HoldOut)
@@ -470,7 +472,7 @@ def remove_hold(request, hold_id: UUID):
 @paginate
 def bookings(request):
     verified_guardian(request)
-    return Booking.objects.filter(placement__pupil__guardian=request.user).select_related("slot").order_by("-created_at")
+    return Booking.objects.filter(pupil__guardian=request.user).select_related("slot").order_by("-created_at")
 
 
 class GuardianOut(Schema):
@@ -492,7 +494,7 @@ class OverviewBookingOut(IdOut):
     child_name: str
     locker: str
     location: str
-    classroom: str
+    class_label: str
     school_year: str
     status: str
     booked_at: datetime
@@ -520,7 +522,7 @@ def overview(request):
 @api.post("/support-tickets", response=TicketOut)
 def add_ticket(request, payload: TicketIn):
     verified_guardian(request)
-    booking = get_object_or_404(Booking, pk=payload.booking_id, placement__pupil__guardian=request.user)
+    booking = get_object_or_404(Booking, pk=payload.booking_id, pupil__guardian=request.user)
     return create(SupportTicket, {"booking": booking, "opened_by": request.user, "message": payload.message})
 
 

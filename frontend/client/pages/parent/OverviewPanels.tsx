@@ -41,7 +41,7 @@ function CurrentBooking({ booking }: { booking: OverviewBooking }) {
             </header>
             <dl className="pp-dash-booking-meta">
                 <Field caption="Buchungszeitraum">Schuljahr {booking.school_year}</Field>
-                <Field caption="Klassenraum">{booking.classroom}</Field>
+                <Field caption="Klasse">{booking.class_label}</Field>
                 <Field caption="Ort">{booking.location}</Field>
             </dl>
         </div>

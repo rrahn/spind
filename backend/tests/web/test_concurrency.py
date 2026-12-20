@@ -1,13 +1,14 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from locker_tools.web.booking.models import Booking, Hold, Locker, Placement, Pupil, User
+from locker_tools.web.booking.models import Booking, ClassGroup, Hold, Locker, Placement, Pupil, User
 from locker_tools.web.booking.services import acquire_hold
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -36,9 +37,10 @@ def test_many_clients_one_locker(inventory, guardian):
     claims = []
     for number in range(6):
         owner = User.objects.create_user(username=f"contender-{number}", email=f"contender-{number}@example.invalid")
-        pupil = Pupil.objects.create(guardian=owner, school=inventory["school"], first_name="Synthetic", last_name=f"Child {number}")
-        placement = Placement.objects.create(pupil=pupil, class_group=inventory["group"], school_year=inventory["year"])
-        claims.append((owner, placement.pk, inventory["locker"].pk))
+        pupil = Pupil.objects.create(
+            guardian=owner, school=inventory["school"], first_name="Synthetic", last_name=f"Child {number}", current_class=inventory["group"],
+        )
+        claims.append((owner, pupil.pk, inventory["locker"].pk))
     outcomes = contenders(claims)
     assert outcomes.count(409) == 5
     assert Hold.objects.filter(status="active").count() == 1
@@ -46,27 +48,90 @@ def test_many_clients_one_locker(inventory, guardian):
 
 def test_one_pupil_two_concurrent_lockers(inventory, guardian):
     other = Locker.objects.create(unit=inventory["unit"], compartment=2)
-    outcomes = contenders([(guardian, inventory["placement"].pk, locker.pk) for locker in [inventory["locker"], other]])
+    outcomes = contenders([(guardian, inventory["pupil"].pk, locker.pk) for locker in [inventory["locker"], other]])
     assert outcomes.count(409) == 1
-    assert Hold.objects.filter(status="active", placement=inventory["placement"]).count() == 1
+    assert Hold.objects.filter(status="active", pupil=inventory["pupil"]).count() == 1
 
 
 def test_concurrent_retry_preserves_deadline(inventory, guardian):
-    outcomes = contenders([(guardian, inventory["placement"].pk, inventory["locker"].pk)] * 4)
+    outcomes = contenders([(guardian, inventory["pupil"].pk, inventory["locker"].pk)] * 4)
     assert len(set(outcomes)) == 1
     assert Hold.objects.filter(status="active").count() == 1
 
 
 def test_paid_booking_not_displaced_by_expired_hold(inventory, guardian):
-    held = acquire_hold(guardian, inventory["placement"].pk, inventory["locker"].pk)
+    held = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
     held.status = Hold.Status.CONSUMED
     held.expires_at = timezone.now() - timedelta(minutes=1)
     held.save()
     booking = Booking.objects.create(
-        slot=held.slot, placement=held.placement, hold=held,
+        slot=held.slot, pupil=held.pupil, school_year=held.school_year, class_label=held.class_label, hold=held,
         amount_cents=2000, currency="EUR", status=Booking.Status.CONFIRMED,
     )
     with pytest.raises(HttpError, match="already booked"):
-        acquire_hold(guardian, inventory["placement"].pk, inventory["locker"].pk)
+        acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
     booking.refresh_from_db()
     assert booking.status == Booking.Status.CONFIRMED
+
+
+def test_hold_does_not_deadlock_with_a_placement_for_the_same_pupil(inventory, guardian):
+    # The placement locks the pupil first; its foreign-key check then needs a key-share lock on the year
+    # that the hold has already locked while it waits for the pupil.
+    pupil_locked, hold_waits = Event(), Event()
+    other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
+    Placement.objects.filter(pupil=inventory["pupil"]).delete()
+
+    def place():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                Pupil.objects.select_for_update().get(pk=inventory["pupil"].pk)
+                pupil_locked.set()
+                hold_waits.wait(timeout=10)
+                time.sleep(0.5)
+                Placement.objects.create(pupil=inventory["pupil"], class_group=other_class, school_year=inventory["year"])
+            return "placed"
+        finally:
+            connection.close()
+
+    def claim():
+        close_old_connections()
+        try:
+            pupil_locked.wait(timeout=10)
+            hold_waits.set()
+            return acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk).class_label
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        placed, held = executor.submit(place), executor.submit(claim)
+        assert (placed.result(timeout=30), held.result(timeout=30)) == ("placed", "7A")
+
+
+def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, guardian):
+    expiring = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
+    Hold.objects.filter(pk=expiring.pk).update(expires_at=timezone.now() + timedelta(seconds=1))
+    pupil_locked = Event()
+
+    def block_pupil():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                Pupil.objects.select_for_update().get(pk=inventory["pupil"].pk)
+                pupil_locked.set()
+                time.sleep(2)
+        finally:
+            connection.close()
+
+    def retry():
+        close_old_connections()
+        try:
+            pupil_locked.wait(timeout=10)
+            return acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk).pk
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        executor.submit(block_pupil)
+        assert executor.submit(retry).result(timeout=30) != expiring.pk
+    assert Hold.objects.get(pk=expiring.pk).status == Hold.Status.EXPIRED

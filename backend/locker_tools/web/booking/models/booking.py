@@ -4,7 +4,8 @@ from django.db.models import Q
 from .hold import Hold
 from .identified_model import IdentifiedModel
 from .locker_slot import LockerSlot
-from .placement import Placement
+from .pupil import Pupil
+from .school_year import SchoolYear
 
 
 class Booking(IdentifiedModel):
@@ -15,7 +16,9 @@ class Booking(IdentifiedModel):
         ENDED = "ended"
 
     slot = models.ForeignKey(LockerSlot, on_delete=models.PROTECT)
-    placement = models.ForeignKey(Placement, on_delete=models.PROTECT)
+    pupil = models.ForeignKey(Pupil, on_delete=models.PROTECT)
+    school_year = models.ForeignKey(SchoolYear, on_delete=models.PROTECT)
+    class_label = models.CharField(max_length=30)
     hold = models.OneToOneField(Hold, on_delete=models.PROTECT)
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     amount_cents = models.PositiveIntegerField()
@@ -25,5 +28,5 @@ class Booking(IdentifiedModel):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["slot"], condition=Q(status="confirmed"), name="one_confirmed_booking_per_slot"),
-            models.UniqueConstraint(fields=["placement"], condition=Q(status="confirmed"), name="one_confirmed_booking_per_placement"),
+            models.UniqueConstraint(fields=["pupil", "school_year"], condition=Q(status="confirmed"), name="one_confirmed_booking_per_pupil_and_year"),
         ]
