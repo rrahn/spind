@@ -1,13 +1,14 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from locker_tools.web.booking.models import Booking, Hold, Locker, Pupil, User
+from locker_tools.web.booking.models import Booking, ClassGroup, Hold, Locker, Placement, Pupil, User
 from locker_tools.web.booking.services import acquire_hold
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -71,3 +72,37 @@ def test_paid_booking_not_displaced_by_expired_hold(inventory, guardian):
         acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
     booking.refresh_from_db()
     assert booking.status == Booking.Status.CONFIRMED
+
+
+def test_hold_does_not_deadlock_with_a_placement_for_the_same_pupil(inventory, guardian):
+    # The placement locks the pupil first; its foreign-key check then needs a key-share lock on the year
+    # that the hold has already locked while it waits for the pupil.
+    pupil_locked, hold_waits = Event(), Event()
+    other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
+    Placement.objects.filter(pupil=inventory["pupil"]).delete()
+
+    def place():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                Pupil.objects.select_for_update().get(pk=inventory["pupil"].pk)
+                pupil_locked.set()
+                hold_waits.wait(timeout=10)
+                time.sleep(0.5)
+                Placement.objects.create(pupil=inventory["pupil"], class_group=other_class, school_year=inventory["year"])
+            return "placed"
+        finally:
+            connection.close()
+
+    def claim():
+        close_old_connections()
+        try:
+            pupil_locked.wait(timeout=10)
+            hold_waits.set()
+            return acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk).class_label
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        placed, held = executor.submit(place), executor.submit(claim)
+        assert (placed.result(timeout=30), held.result(timeout=30)) == ("placed", "7A")

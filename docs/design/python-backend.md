@@ -124,7 +124,8 @@ It returns the hold UUID, locker/pupil/year UUIDs, class label, status and absol
 Release through `POST /api/v1/holds/{id}/release` with an empty object.
 
 - Selection expires exactly 30 minutes after the database-clock selection time.
-  Retrying the same pupil/locker returns the existing hold without extending it.
+  Retrying the same pupil/locker returns the existing hold without extending it,
+  even if the pupil's class changed since; the class check applies to new selections.
 - Acquire/release lock the school year first, then the relevant records, inside
   PostgreSQL transactions. The booking switch uses the same year lock. This
   deliberately serialises short hold operations within a year; it is a simple

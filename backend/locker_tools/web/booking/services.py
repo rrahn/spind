@@ -23,14 +23,12 @@ def database_now():
 def acquire_hold(user, pupil_id, locker_id):
     """Hold a locker in the released school year for a pupil whose current class belongs to that year."""
     pupil = get_object_or_404(Pupil, pk=pupil_id, guardian=user)
-    year = SchoolYear.objects.select_for_update().filter(school_id=pupil.school_id, booking_enabled=True).first()
+    # NO KEY UPDATE still serialises hold operations per year but lets concurrent foreign-key checks on the year pass.
+    year = SchoolYear.objects.select_for_update(no_key=True).filter(school_id=pupil.school_id, booking_enabled=True).first()
     now = database_now()
     if year is None or year.booking_opens > now:
         raise HttpError(409, "Booking is closed for this school year.")
     pupil = Pupil.objects.select_for_update().get(pk=pupil.pk)
-    current_class = pupil.current_class
-    if current_class is None or current_class.school_year_id != year.pk:
-        raise HttpError(409, f"Choose the pupil's class for {year.label} before booking a locker.")
     locker = get_object_or_404(Locker.objects.select_for_update().select_related("unit__floor"), pk=locker_id)
     if locker.unit.floor.school_id != year.school_id:
         raise HttpError(422, "Pupil, locker and school year must belong to the same school.")
@@ -44,9 +42,12 @@ def acquire_hold(user, pupil_id, locker_id):
     if Booking.objects.filter(pupil=pupil, school_year=year, status=Booking.Status.CONFIRMED).exists():
         raise HttpError(409, "This pupil already has a booking for this school year.")
     own_hold = Hold.objects.filter(pupil=pupil, school_year=year, status=Hold.Status.ACTIVE).first()
+    if own_hold and own_hold.slot_id == slot.pk:
+        return own_hold
+    current_class = pupil.current_class
+    if current_class is None or current_class.school_year_id != year.pk:
+        raise HttpError(409, f"Choose the pupil's class for {year.label} before booking a locker.")
     if own_hold:
-        if own_hold.slot_id == slot.pk:
-            return own_hold
         raise HttpError(409, "Release the pupil's existing hold before choosing another locker.")
     if Hold.objects.filter(slot=slot, status=Hold.Status.ACTIVE).exists():
         raise HttpError(409, "This locker was selected by someone else. Choose another locker.")

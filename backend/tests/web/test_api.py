@@ -474,6 +474,20 @@ class TestHoldForCurrentClass:
         assert hold(client, inventory, pupil).status_code == 409
         assert not Hold.objects.exists()
 
+    def test_retry_after_the_class_moves_to_another_year_returns_the_existing_hold(self, client, inventory):
+        created = hold(client, inventory).json()
+        earlier = SchoolYear.objects.create(
+            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=300), price_cents=2000,
+        )
+        earlier_class = ClassGroup.objects.create(school_year=earlier, label="6A", classroom=inventory["room"])
+        Pupil.objects.filter(pk=inventory["pupil"].pk).update(current_class=earlier_class)
+
+        retry = hold(client, inventory)
+
+        assert retry.status_code == 200
+        assert (retry.json()["id"], retry.json()["class_label"]) == (created["id"], "7A")
+
     def test_changing_the_class_keeps_the_class_of_the_hold(self, client, inventory):
         created = hold(client, inventory).json()
         other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
