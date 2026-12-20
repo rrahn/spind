@@ -439,10 +439,15 @@ def add_pupil(request, payload: PupilIn):
 def change_pupil_class(request, pupil_id: UUID, payload: PupilClassIn):
     verified_guardian(request)
     with transaction.atomic():
-        pupil = get_object_or_404(
-            Pupil.objects.select_for_update().select_related("school"), pk=pupil_id, guardian=request.user,
-        )
-        pupil.current_class = selectable_class(pupil.school, payload.class_id)
+        pupils = Pupil.objects.select_for_update()
+        if payload.class_id is None:
+            pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
+            pupil.current_class = None
+        else:
+            pupil = get_object_or_404(
+                pupils.select_related("school"), pk=pupil_id, guardian=request.user,
+            )
+            pupil.current_class = selectable_class(pupil.school, payload.class_id)
         pupil.save(update_fields=["current_class"])
         return pupil
 

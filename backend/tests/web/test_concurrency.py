@@ -1,14 +1,16 @@
+import json
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import timedelta
 from threading import Barrier, Event
 
 import pytest
 from django.db import close_old_connections, connection, transaction
+from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from locker_tools.web.booking.models import Booking, ClassGroup, Hold, Locker, Placement, Pupil, User
+from locker_tools.web.booking.models import Booking, ClassGroup, Hold, Locker, Placement, Pupil, School, User
 from locker_tools.web.booking.services import acquire_hold
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -51,6 +53,45 @@ def test_one_pupil_two_concurrent_lockers(inventory, guardian):
     outcomes = contenders([(guardian, inventory["pupil"].pk, locker.pk) for locker in [inventory["locker"], other]])
     assert outcomes.count(409) == 1
     assert Hold.objects.filter(status="active", pupil=inventory["pupil"]).count() == 1
+
+
+def test_clearing_class_does_not_wait_for_school_lock(inventory, guardian):
+    school_locked, release_school = Event(), Event()
+
+    def lock_school():
+        close_old_connections()
+        try:
+            with transaction.atomic():
+                School.objects.select_for_update().get(pk=inventory["school"].pk)
+                school_locked.set()
+                release_school.wait(timeout=10)
+        finally:
+            connection.close()
+
+    def clear_class():
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(guardian)
+            return client.put(
+                f"/api/v1/pupils/{inventory['pupil'].pk}/class",
+                data=json.dumps({"class_id": None}), content_type="application/json",
+            )
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        lock_future = executor.submit(lock_school)
+        assert school_locked.wait(timeout=10)
+        clear_future = executor.submit(clear_class)
+        try:
+            completed = wait([clear_future], timeout=2).done
+        finally:
+            release_school.set()
+
+        assert completed, "Clearing a class should not wait for a lock on the school row."
+        assert clear_future.result(timeout=10).status_code == 200
+        lock_future.result(timeout=10)
 
 
 def test_concurrent_retry_preserves_deadline(inventory, guardian):
