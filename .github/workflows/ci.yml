@@ -68,10 +68,14 @@ jobs:
         run: corepack enable
       - name: Install dependencies
         run: yarn install --immutable
+      - name: Install Chromium for browser auth tests
+        run: yarn playwright install --with-deps chromium
       - name: Start edge smoke-test stack
         run: docker compose -f docker-compose.dev.yml up --build --wait --wait-timeout 600
       - name: Smoke-test edge routing, CSRF, exposure and network isolation
         run: yarn test:edge
+      - name: Test guardian signup, verification and login through Caddy
+        run: yarn test:browser
       - name: Run auth client tests
         run: yarn test:client
       - name: Build frontend

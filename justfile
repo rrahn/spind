@@ -56,6 +56,22 @@ up: env
 smoke-edge:
     cd {{frontend_dir}} && env -u DJANGO_SECRET_KEY COMPOSE_ENV_FILE="{{justfile_directory()}}/.env" python3 caddy/smoke_test.py
 
+# Test guardian authentication in Chromium against a disposable Caddy stack.
+smoke-browser:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{frontend_dir}}"
+    export COMPOSE_PROJECT_NAME="spind-browser-$$"
+    export APP_PORT=3100 MAIL_PORT=8125
+    export DJANGO_DEBUG=true DJANGO_SECRET_KEY=local-browser-test-key
+    export POSTGRES_PASSWORD=local-browser-test-password RAS_SIMULATOR_ENABLED=false
+    compose() { docker compose --env-file /dev/null -f docker-compose.dev.yml "$@"; }
+    trap 'compose down --volumes --rmi local' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    compose up --build --wait --wait-timeout 600
+    yarn test:browser
+
 # Stop the local stack.
 down:
     docker compose -f {{dev_compose}} down
