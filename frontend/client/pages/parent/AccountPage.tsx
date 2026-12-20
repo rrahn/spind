@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { allauth } from '../../api/allauth';
 import { getOverview, Overview } from '../../api/portal';
@@ -16,9 +16,12 @@ export default function AccountPage() {
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
     const [forbidden, setForbidden] = useState(false);
+    const overviewRequest = useRef(0);
 
     const loadOverview = useCallback(() => {
+        const request = ++overviewRequest.current;
         getOverview().then(result => {
+            if (request !== overviewRequest.current) return;
             if (result.kind === 'ok') setOverview(result.overview);
             else if (result.kind === 'forbidden') setForbidden(true);
             else if (result.kind === 'signed-out') navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
