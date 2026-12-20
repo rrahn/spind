@@ -91,6 +91,26 @@ test.describe('guardian class changes', () => {
         await expect.poll(() => savedClassId).toBeNull();
     });
 
+    test('keeps the blocked-booking tooltip hoverable and dismissible with Escape', async ({ page }) => {
+        const unplacedChild = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(unplacedChild) }));
+
+        await page.goto('/konto');
+        const book = page.getByRole('button', { name: 'Schließfach buchen' });
+        const tooltip = page.getByRole('tooltip');
+        await book.hover();
+        await expect(tooltip).toBeVisible();
+        const buttonBox = (await book.boundingBox())!;
+        const tooltipBox = (await tooltip.boundingBox())!;
+        await page.mouse.move(buttonBox.x + buttonBox.width / 2, (buttonBox.y + tooltipBox.y + tooltipBox.height) / 2);
+        await expect(tooltip).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(tooltip).toBeHidden();
+        await page.mouse.move(0, 0);
+        await book.hover();
+        await expect(tooltip).toBeVisible();
+    });
+
     test('tells a guardian of a bookable child that booking follows soon', async ({ page }) => {
         await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(child) }));
 

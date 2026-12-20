@@ -75,10 +75,17 @@ function Availability({ overview, onChangeClass }: { overview: Overview; onChang
 /** Without `onChangeClass` the child can book; with it, booking is blocked until a class is chosen. */
 function BookingOffer({ child, schoolYear, onChangeClass }: { child: Child; schoolYear: string | null; onChangeClass?: ChangeClass }) {
     const [message, setMessage] = React.useState(false);
+    const [tipDismissed, setTipDismissed] = React.useState(false);
     const hintId = React.useId();
     const name = `${child.first_name} ${child.last_name}`;
     const blocked = Boolean(onChangeClass);
     const hint = `Bitte wähle zuerst eine Klasse für ${name} aus.`;
+    React.useEffect(() => {
+        if (!blocked) return undefined;
+        const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') setTipDismissed(true); };
+        document.addEventListener('keydown', dismiss);
+        return () => document.removeEventListener('keydown', dismiss);
+    }, [blocked]);
     return <section className="pp-compact-availability">
         <h2>Schließfach buchen</h2>
         <div className="pp-booking-offer">
@@ -86,7 +93,8 @@ function BookingOffer({ child, schoolYear, onChangeClass }: { child: Child; scho
                 <Field caption="Kind">{name}</Field>
                 <Field caption="Buchungszeitraum">Schuljahr {schoolYear}</Field>
             </dl>
-            <span className="pp-book-action">
+            <span className={tipDismissed ? 'pp-book-action pp-tooltip-dismissed' : 'pp-book-action'}
+                onMouseEnter={() => setTipDismissed(false)} onFocus={() => setTipDismissed(false)}>
                 <button type="button" className="pp-primary" aria-disabled={blocked || undefined}
                     aria-describedby={blocked ? hintId : undefined} onClick={() => setMessage(true)}>Schließfach buchen</button>
                 {blocked && <span id={hintId} role="tooltip" className="pp-tooltip">{hint}</span>}
