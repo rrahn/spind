@@ -4,13 +4,13 @@ import AddChildDialog from './AddChildDialog';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-type ChangeClass = (child: Child) => void;
+type EditChild = (child: Child) => void;
 
 function Field({ caption, children }: { caption: string; children: React.ReactNode }) {
     return <div><dt>{caption}</dt><dd>{children}</dd></div>;
 }
 
-export function ChildrenList({ items, onChildAdded, onChangeClass }: { items: Child[]; onChildAdded: () => void; onChangeClass: ChangeClass }) {
+export function ChildrenList({ items, onChildAdded, onEditChild }: { items: Child[]; onChildAdded: () => void; onEditChild: EditChild }) {
     return <aside className="pp-management-sidebar" aria-labelledby="pp-children-heading">
         <div className="pp-section-heading"><h2 id="pp-children-heading">Meine Kinder</h2><span className="pp-count">{items.length}</span></div>
         {items.length ? <div className="pp-profile-list">{items.map(child => <article key={child.id} className="pp-profile">
@@ -19,7 +19,7 @@ export function ChildrenList({ items, onChildAdded, onChangeClass }: { items: Ch
                 {child.class_label
                     ? <p className="pp-profile-meta">Klasse {child.class_label} · Raum {child.classroom}</p>
                     : <p className="pp-profile-meta pp-profile-meta-missing"><span aria-hidden="true">⚠</span> Noch keiner Klasse zugeordnet</p>}
-                <button type="button" className="pp-text" onClick={() => onChangeClass(child)}>Klasse ändern</button>
+                <button type="button" className="pp-text" onClick={() => onEditChild(child)}>Bearbeiten</button>
             </div></div>
         </article>)}</div> : <p className="pp-profile-empty">Noch keine Kinder registriert. Lege zuerst ein Kinderprofil an, danach kannst du ein Schließfach buchen.</p>}
         <AddChildDialog onAdded={onChildAdded} />
@@ -53,7 +53,7 @@ function CurrentBooking({ booking }: { booking: OverviewBooking }) {
     </article>;
 }
 
-function Availability({ overview, onChangeClass }: { overview: Overview; onChangeClass: ChangeClass }) {
+function Availability({ overview, onEditChild }: { overview: Overview; onEditChild: EditChild }) {
     const { release, children, current_bookings: bookings } = overview;
     const bookable = children.filter(child => child.can_book);
     if (!release.open) return <section className="pp-compact-availability">
@@ -68,17 +68,17 @@ function Availability({ overview, onChangeClass }: { overview: Overview; onChang
     </section>;
     return <>
         {bookable.map(child => <BookingOffer key={child.id} child={child} schoolYear={release.school_year} />)}
-        {needClass.map(child => <BookingOffer key={child.id} child={child} schoolYear={release.school_year} onChangeClass={onChangeClass} />)}
+        {needClass.map(child => <BookingOffer key={child.id} child={child} schoolYear={release.school_year} onEditChild={onEditChild} />)}
     </>;
 }
 
-/** Without `onChangeClass` the child can book; with it, booking is blocked until a class is chosen. */
-function BookingOffer({ child, schoolYear, onChangeClass }: { child: Child; schoolYear: string | null; onChangeClass?: ChangeClass }) {
+/** Without `onEditChild` the child can book; with it, booking is blocked until a class is chosen. */
+function BookingOffer({ child, schoolYear, onEditChild }: { child: Child; schoolYear: string | null; onEditChild?: EditChild }) {
     const [message, setMessage] = React.useState(false);
     const [tipDismissed, setTipDismissed] = React.useState(false);
     const hintId = React.useId();
     const name = `${child.first_name} ${child.last_name}`;
-    const blocked = Boolean(onChangeClass);
+    const blocked = Boolean(onEditChild);
     const hint = `Bitte wähle zuerst eine Klasse für ${name} aus.`;
     React.useEffect(() => {
         if (!blocked) return undefined;
@@ -102,18 +102,18 @@ function BookingOffer({ child, schoolYear, onChangeClass }: { child: Child; scho
         </div>
         {message && (blocked
             ? <p role="alert" className="pp-notice pp-notice-warning">{hint}{' '}
-                <button type="button" className="pp-text" onClick={() => onChangeClass?.(child)}>Klasse auswählen</button></p>
+                <button type="button" className="pp-text" onClick={() => onEditChild?.(child)}>Klasse auswählen</button></p>
             : <p role="status" className="pp-notice">Die Buchung folgt in Kürze.</p>)}
     </section>;
 }
 
-export function BookingsPanel({ overview, onChangeClass }: { overview: Overview; onChangeClass: ChangeClass }) {
+export function BookingsPanel({ overview, onEditChild }: { overview: Overview; onEditChild: EditChild }) {
     const { current_bookings: current, past_bookings: past } = overview;
     return <section className="pp-booking-panel pp-compact-panel" aria-labelledby="pp-bookings-heading">
         <div className="pp-section-heading"><h1 id="pp-bookings-heading">Meine Schließfächer</h1><span className="pp-count">{current.length} gebucht</span></div>
         <div className="pp-locker-bookings">{current.map(booking => <CurrentBooking key={booking.id} booking={booking} />)}</div>
         {!current.length && <p className="pp-compact-empty">Keine laufende Buchung.</p>}
-        <Availability overview={overview} onChangeClass={onChangeClass} />
+        <Availability overview={overview} onEditChild={onEditChild} />
         <section className="pp-compact-history"><h2>Ältere Buchungen</h2>
             {past.length ? <div className="pp-history-scroll" tabIndex={0} role="region" aria-label="Ältere Buchungen – scrollbare Liste">
                 {past.map(booking => <article key={booking.id}><div><strong>{booking.locker}</strong><span>{booking.child_name}</span><span>Schuljahr {booking.school_year}</span></div><span className="pp-tag">{HISTORY_STATUS[booking.status]}</span></article>)}
