@@ -6,6 +6,7 @@ import { fixupConfigRules } from "@eslint/compat";
 
 
 export default [
+  { ignores: ["dist/**"] },
   {languageOptions: { globals: {...globals.browser, ...globals.node} }},
   pluginJs.configs.recommended,
   ...tseslint.configs.recommended,
