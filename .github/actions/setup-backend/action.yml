@@ -1,0 +1,15 @@
+name: Set up backend
+description: Python 3.12 with uv, cached uv downloads and the locked environment.
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: "latest-known"
+        python-version: "3.12"
+        enable-cache: true
+        cache-dependency-glob: backend/uv.lock
+    - name: Install dependencies
+      shell: bash
+      working-directory: backend
+      run: uv sync --locked

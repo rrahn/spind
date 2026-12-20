@@ -41,7 +41,18 @@ test-tools:
     cd {{backend_dir}} && uv run pytest --ignore=tests/web
 
 # The contract every change must fulfil: lint, type-check and all tests pass. Needs only Docker and uv.
-check: lint typecheck test-client test-db
+# Frontend (one container) and backend run in parallel; output lines are prefixed with their side.
+check:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    just _frontend "yarn lint && yarn typecheck && yarn test:client" 2>&1 | sed -u 's/^/[frontend] /' &
+    frontend=$!
+    { (cd {{backend_dir}} && uv run ruff check .) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
+    backend=$?
+    wait "$frontend"; frontend=$?
+    [[ $frontend -eq 0 ]] || echo "check: frontend FAILED (eslint, tsc or client tests; see [frontend] lines)" >&2
+    [[ $backend -eq 0 ]] || echo "check: backend FAILED (ruff or test-db; see [backend] lines)" >&2
+    [[ $frontend -eq 0 && $backend -eq 0 ]] && echo "check: all passed"
 
 # Lint the backend (pinned ruff) and the frontend (eslint).
 lint:
@@ -56,10 +67,16 @@ typecheck:
 test-client:
     just _frontend "yarn test:client"
 
-# Run a yarn command in the frontend image with isolated dependencies; node_modules lives in an anonymous Docker volume.
+# Run a yarn command in the frontend image with isolated dependencies.
+# node_modules lives in a named volume per checkout and image, so `yarn install` is a quick no-op while yarn.lock is unchanged.
 _frontend command:
-    docker build -q -t spind-frontend-tools {{frontend_dir}} >/dev/null
-    docker run --rm -v "{{justfile_directory()}}/{{frontend_dir}}:/app" -v /app/node_modules \
+    #!/usr/bin/env bash
+    set -euo pipefail
+    image=$(docker build -q -t spind-frontend-tools {{frontend_dir}})
+    image=${image#sha256:}
+    volume="spind-frontend-node-modules-{{sha256(justfile_directory())}}"
+    volume="${volume:0:40}-${image:0:12}"
+    docker run --rm -v "{{justfile_directory()}}/{{frontend_dir}}:/app" -v "$volume:/app/node_modules" \
         -v spind-frontend-tools-yarn-cache:/root/.yarn -e YARN_INSTALL_STATE_PATH=/app/node_modules/.yarn-state.gz -w /app spind-frontend-tools \
         sh -c 'yarn install --immutable >/dev/null && {{command}}'
 

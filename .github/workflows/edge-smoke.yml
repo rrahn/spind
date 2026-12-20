@@ -1,0 +1,43 @@
+name: Edge smoke
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  edge:
+    name: Edge and browser auth
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      COMPOSE_PROJECT_NAME: spind-edge-smoke
+      DJANGO_SECRET_KEY: ci-only-edge-smoke-key
+      POSTGRES_PASSWORD: ci-only-edge-smoke-password
+      APP_PORT: "3100"
+      MAIL_PORT: "8125"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-frontend
+      - name: Install Chromium for browser auth tests
+        run: yarn playwright install --with-deps chromium
+      - name: Start edge smoke-test stack
+        run: docker compose -f docker-compose.dev.yml up --build --wait --wait-timeout 600
+      - name: Smoke-test edge routing, CSRF, exposure and network isolation
+        run: yarn test:edge
+      - name: Test guardian signup, verification and login through Caddy
+        run: yarn test:browser
+      # The runner is discarded afterwards, so no teardown; keep logs for failures.
+      - name: Show stack logs
+        if: failure()
+        run: docker compose -f docker-compose.dev.yml logs --no-color
