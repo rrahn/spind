@@ -82,4 +82,26 @@ test.describe('guardian class changes', () => {
 
         await expect.poll(() => savedClassId).toBeNull();
     });
+
+    test('names each child that needs a class and skips children already booked for the released year', async ({ page }) => {
+        const unplaced = { ...child, class_id: null, class_label: null, classroom: null, can_book: false };
+        const children = [
+            { ...unplaced, id: 'p1', first_name: 'Mila' },
+            { ...unplaced, id: 'p2', first_name: 'Jonas' },
+            { ...unplaced, id: 'p3', first_name: 'Lena' },
+        ];
+        const booking = {
+            id: 'b1', pupil_id: 'p3', child_name: 'Lena Beispiel', locker: '1-01', location: 'Erdgeschoss',
+            class_label: '7A', school_year: '2027/28', status: 'confirmed', booked_at: '2027-06-01T10:00:00Z',
+        };
+        await page.route('**/api/v1/overview', route => route.fulfill({
+            json: { ...overview(child), children, current_bookings: [booking] },
+        }));
+
+        await page.goto('/konto');
+        const prompts = page.locator('.pp-compact-availability', { hasText: 'Bitte wähle zuerst die Klasse' });
+        await expect(prompts).toHaveCount(2);
+        await expect(prompts.nth(0)).toContainText('Mila Beispiel');
+        await expect(prompts.nth(1)).toContainText('Jonas Beispiel');
+    });
 });

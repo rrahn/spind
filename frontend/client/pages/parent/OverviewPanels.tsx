@@ -52,13 +52,14 @@ function CurrentBooking({ booking }: { booking: OverviewBooking }) {
 }
 
 function Availability({ overview, onChangeClass }: { overview: Overview; onChangeClass: ChangeClass }) {
-    const { release, children } = overview;
+    const { release, children, current_bookings: bookings } = overview;
     const bookable = children.filter(child => child.can_book);
     if (!release.open) return <section className="pp-compact-availability">
         <h2>Buchung derzeit geschlossen</h2>
         <p>Die Verwaltung hat noch kein neues Schuljahr zur Buchung freigegeben. Bestehende Buchungen bleiben sichtbar.</p>
     </section>;
-    const needClass = children.filter(child => !child.class_id);
+    const booked = new Set(bookings.filter(booking => booking.school_year === release.school_year).map(booking => booking.pupil_id));
+    const needClass = children.filter(child => !child.class_id && !booked.has(child.id));
     if (!bookable.length && !needClass.length) return <section className="pp-compact-availability">
         <h2>Schließfach buchen · Schuljahr {release.school_year}</h2>
         <p>{children.length ? `Für das Schuljahr ${release.school_year} ist kein weiteres Kind buchbar.` : 'Registriere zuerst ein Kind in der Kinderverwaltung.'}</p>
@@ -74,7 +75,13 @@ function Availability({ overview, onChangeClass }: { overview: Overview; onChang
             </div>
         </section>)}
         {needClass.map(child => <section className="pp-compact-availability" key={child.id}>
-            <h2>Schließfach buchen · Schuljahr {release.school_year}</h2>
+            <h2>Schließfach buchen</h2>
+            <div className="pp-booking-offer">
+                <dl className="pp-booking-meta">
+                    <Field caption="Kind">{child.first_name} {child.last_name}</Field>
+                    <Field caption="Buchungszeitraum">Schuljahr {release.school_year}</Field>
+                </dl>
+            </div>
             <p>Bitte wähle zuerst die Klasse für das Schuljahr {release.school_year}.</p>
             <button type="button" className="pp-text" onClick={() => onChangeClass(child)}>Klasse auswählen</button>
         </section>)}
