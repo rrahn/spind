@@ -24,7 +24,7 @@ const unitAnchors = [
 const floorSpots = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 2, 3, 4, 5, 8, 9], [8, 9]];
 
 // Spot of the cabinet closest to each room anchor, picked by hand; the real ranking is the server's job.
-// Without that spot on a floor, the floor's first cabinet stands in.
+// Without that spot on a floor, the floor's first cabinet stands in; full cabinets are skipped.
 const nearestSpot = [0, 0, 9, 9, 4, 5, 7];
 
 const unitStates: Partial<Record<number, Partial<Record<number, CompartmentStatus>>>> = {
@@ -48,18 +48,47 @@ function roomsForFloor(level: number, labels: string[], floorUnits: LockerUnit[]
     return labels.map((label, index) => {
         const spotIndex = floorSpots[level].indexOf(nearestSpot[index]);
         const nearest = floorUnits[Math.max(spotIndex, 0)];
-        const free = nearest.compartments.find(compartment => compartment.status === 'free');
+        const [x, y] = roomAnchors[index];
+        // Same weighting as the server's ProximityCost: vertical plan distance counts 0.6.
+        const distance = (unit: LockerUnit) => Math.hypot(unit.x - x, (unit.y - y) * 0.6);
+        const others = floorUnits.filter(unit => unit !== nearest).sort((a, b) => distance(a) - distance(b) || a.number - b.number);
         return {
-            id: `r${label}`, label, floor_id: `f${level}`, x: roomAnchors[index][0], y: roomAnchors[index][1],
-            suggestion: free ? { unit_id: nearest.id, locker_id: free.id, crossed_floor: false } : null,
-            nearby_unit_ids: [nearest.id, ...floorUnits.filter(unit => unit !== nearest).map(unit => unit.id)],
+            id: `r${label}`, label, floor_id: `f${level}`, x, y,
+            suggestion: null,
+            nearby_unit_ids: [nearest.id, ...others.map(unit => unit.id)],
         };
     });
 }
 
+/**
+ * Points every room whose suggestion is missing or no longer free at the first free locker, like the server:
+ * same-floor units in `nearby_unit_ids` order first, then the nearest other floor.
+ */
+function refreshSuggestions(map: LockerMap): LockerMap {
+    const free = new Set(map.units.flatMap(unit => unit.compartments).filter(c => c.status === 'free').map(c => c.id));
+    const level = (floorId: string) => map.floors.find(floor => floor.id === floorId)?.level ?? 0;
+    return {
+        ...map,
+        rooms: map.rooms.map(room => {
+            if (room.suggestion && free.has(room.suggestion.locker_id)) return room;
+            const ranked = [
+                ...room.nearby_unit_ids.map(id => map.units.find(unit => unit.id === id)).filter((unit): unit is LockerUnit => unit !== undefined),
+                ...map.units.filter(unit => unit.floor_id !== room.floor_id)
+                    .sort((a, b) => Math.abs(level(a.floor_id) - level(room.floor_id)) - Math.abs(level(b.floor_id) - level(room.floor_id)) || a.number - b.number),
+            ];
+            const unit = ranked.find(candidate => candidate.compartments.some(c => free.has(c.id)));
+            const locker = unit?.compartments.find(c => free.has(c.id));
+            return {
+                ...room,
+                suggestion: unit && locker ? { unit_id: unit.id, locker_id: locker.id, crossed_floor: unit.floor_id !== room.floor_id } : null,
+            };
+        }),
+    };
+}
+
 export function demoLockerMap(): LockerMap {
     const unitsByFloor = roomLabels.map((_, level) => unitsForFloor(level));
-    return {
+    return refreshSuggestions({
         school_year: { id: 'y1', label: '2027/28', price_cents: 2000, currency: 'EUR' },
         pupil: { id: 'p1', first_name: 'Jonas', class_label: '6A' },
         classroom_id: 'r007',
@@ -72,7 +101,7 @@ export function demoLockerMap(): LockerMap {
         rooms: roomLabels.flatMap((labels, level) => roomsForFloor(level, labels, unitsByFloor[level])),
         units: unitsByFloor.flat(),
         hold: null,
-    };
+    });
 }
 
 /** The same map with the server suggesting `lockerId` (in `unitId`) for `roomId`. */
@@ -87,21 +116,21 @@ export function withSuggestion(map: LockerMap, roomId: string, unitId: string, l
 
 /** The same map after another family took `lockerId` in the meantime. */
 export function withTaken(map: LockerMap, lockerId: string): LockerMap {
-    return {
+    return refreshSuggestions({
         ...map,
         units: map.units.map(unit => ({
             ...unit, compartments: unit.compartments.map(c => (c.id === lockerId ? { ...c, status: 'taken' as const } : c)),
         })),
-    };
+    });
 }
 
 /** The same map once the pupil holds `lockerId`. */
 export function withHold(map: LockerMap, lockerId: string, expiresAt: string): LockerMap {
-    return {
+    return refreshSuggestions({
         ...map,
         hold: { id: 'h1', locker_id: lockerId, expires_at: expiresAt },
         units: map.units.map(unit => ({
             ...unit, compartments: unit.compartments.map(c => (c.id === lockerId ? { ...c, status: 'held_by_pupil' as const } : c)),
         })),
-    };
+    });
 }
