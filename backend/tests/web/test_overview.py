@@ -243,6 +243,21 @@ class TestDashboardSeedRerun:
 
         assert Booking.objects.get(slot=slot, status=Booking.Status.CONFIRMED).pupil == jonas
 
+    def test_leaves_a_compartment_a_guardian_is_reserving_to_them(self, upcoming):
+        neighbour_booking = Booking.objects.get(pupil__first_name="Nachbarkind 1", school_year=upcoming)
+        slot, hold = neighbour_booking.slot, neighbour_booking.hold
+        neighbour_booking.delete()
+        hold.delete()
+        jonas = Pupil.objects.get(first_name="Jonas")
+        Hold.objects.create(
+            slot=slot, pupil=jonas, school_year=upcoming, class_label="6A",
+            expires_at=timezone.now() + timedelta(minutes=30), status=Hold.Status.ACTIVE,
+        )
+
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+
+        assert not Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists()
+
     def test_removes_only_stale_units_with_everything_that_references_them(self, upcoming, inventory):
         retained = LockerUnit.objects.get(floor__school=upcoming.school, number=1)
         stale = LockerUnit.objects.create(floor=retained.floor, number=999)
