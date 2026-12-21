@@ -17,7 +17,6 @@ PUBLIC_MODELS = {
     "LockerSlot": "locker_slot",
     "LockerUnit": "locker_unit",
     "PaymentAttempt": "payment_attempt",
-    "Placement": "placement",
     "Pupil": "pupil",
     "School": "school",
     "SchoolYear": "school_year",
@@ -28,6 +27,10 @@ PUBLIC_MODELS = {
 
 def test_public_exports():
     assert set(models.__all__) == set(PUBLIC_MODELS)
+
+
+def test_placement_model_is_not_public():
+    assert not hasattr(models, "Placement")
 
 
 @pytest.mark.parametrize(("name", "module_name"), PUBLIC_MODELS.items())

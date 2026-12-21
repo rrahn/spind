@@ -17,7 +17,6 @@ from locker_tools.web.booking.models import (
     Hold,
     Locker,
     LockerSlot,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -66,22 +65,26 @@ def test_password_and_email_constraints(guardian):
         User.objects.create_user(username="duplicate", email=guardian.email.upper(), password="test")
 
 
-def test_pupil_persistence_ownership_and_placement(client, inventory, other_guardian):
+def test_pupil_persistence_and_ownership(client, inventory, other_guardian):
     response = post(client, "/api/v1/pupils", {
-        "first_name": "New", "last_name": "Child",
+        "first_name": "New", "last_name": "Child", "class_id": str(inventory["group"].pk),
     })
     assert response.status_code == 200
     pupil = Pupil.objects.get(pk=response.json()["id"])
     assert pupil.guardian_id == inventory["pupil"].guardian_id
+    assert pupil.current_class_id == inventory["group"].pk
     assert client.get("/api/v1/pupils?limit=1&offset=1").json()["count"] == 2
-    response = post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)})
-    assert response.status_code == 200
-    assert Placement.objects.get(pk=response.json()["id"]).school_year_id == inventory["year"].pk
-    assert post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 409
     other = Client()
     other.force_login(other_guardian)
     assert other.get("/api/v1/pupils").json() == {"items": [], "count": 0}
-    assert post(other, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 404
+    assert put_child(other, pupil, inventory["group"].pk).status_code == 404
+
+
+class TestPlacementRetirement:
+    def test_placement_routes_are_gone(self, client, inventory):
+        pupil_id = inventory["pupil"].pk
+        assert client.get(f"/api/v1/pupils/{pupil_id}/placements").status_code == 404
+        assert post(client, f"/api/v1/pupils/{pupil_id}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 404
 
 
 class TestPupilSchool:
@@ -534,11 +537,11 @@ def test_ownership_closed_window_and_serviceability(client, inventory, other_gua
 def test_cross_school_validation(client, inventory):
     school = School.objects.create(name="Other school", slug="other")
     pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=school, first_name="Other", last_name="Child")
-    assert post(client, f"/api/v1/pupils/{pupil.pk}/placements", {"class_group_id": str(inventory["group"].pk)}).status_code == 422
+    assert put_child(client, pupil, inventory["group"].pk).status_code == 422
     assert post(client, "/api/v1/holds", {"pupil_id": str(uuid4()), "locker_id": str(inventory["locker"].pk)}).status_code == 404
 
 
-def test_database_claim_and_placement_constraints(client, inventory):
+def test_database_claim_constraints(client, inventory):
     created = hold(client, inventory).json()
     active = Hold.objects.get(pk=created["id"])
     claim = {"school_year": inventory["year"], "class_label": "7A", "expires_at": active.expires_at}
@@ -555,8 +558,6 @@ def test_database_claim_and_placement_constraints(client, inventory):
     assert duplicate_locker.value.__cause__.diag.constraint_name == "one_active_hold_per_slot"
     with pytest.raises(IntegrityError), transaction.atomic():
         LockerSlot.objects.create(locker=inventory["locker"], school_year=inventory["year"])
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Placement.objects.create(pupil=inventory["pupil"], class_group=inventory["group"], school_year=inventory["year"])
     with pytest.raises(IntegrityError), transaction.atomic():
         Locker.objects.create(unit=inventory["unit"], compartment=1)
 

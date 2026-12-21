@@ -12,7 +12,6 @@ from locker_tools.web.booking.models import (
     Floor,
     Locker,
     LockerUnit,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -62,9 +61,8 @@ def inventory(db, guardian):
     unit = LockerUnit.objects.create(floor=floor, number=1)
     locker = Locker.objects.create(unit=unit, compartment=1)
     pupil = Pupil.objects.create(guardian=guardian, school=school, first_name="Synthetic", last_name="Pupil", current_class=group)
-    placement = Placement.objects.create(pupil=pupil, class_group=group, school_year=year)
     return {
         "school": school, "year": year, "floor": floor, "room": room,
         "group": group, "unit": unit, "locker": locker,
-        "pupil": pupil, "placement": placement,
+        "pupil": pupil,
     }

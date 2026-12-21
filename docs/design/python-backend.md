@@ -19,7 +19,7 @@ anonymise or remove records in the appropriate order.
 | Table/model | Purpose and relationships | Important uniqueness |
 |---|---|---|
 | User | Guardian/staff identity; Django password hash; allauth email verification and sessions | Email, including case-insensitive comparison |
-| School | Inventory/placement boundary; not the contracting operator | Slug |
+| School | Inventory and class-system boundary; not the contracting operator | Slug |
 | SchoolYear | School, named rental period, access dates, booking start, booking switch and price in cents | School + label |
 | Floor | School, level, display name, optional local image path | School + level |
 | Classroom | Floor and room label | Floor + label |
@@ -27,7 +27,6 @@ anonymise or remove records in the appropriate order.
 | LockerUnit | Floor, cabinet number, floor-plan coordinates and dimensions | Floor + cabinet number |
 | Locker | Individually bookable compartment; unit, compartment number, serviceability, optional vendor identifier | Unit + compartment |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
-| Placement | Pupil's class for one school year | Pupil + school year |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
 | Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
@@ -45,9 +44,7 @@ erDiagram
     LockerUnit ||--o{ Locker : contains
     SchoolYear ||--o{ ClassGroup : defines
     Classroom ||--o{ ClassGroup : houses
-    Pupil ||--o{ Placement : has
-    ClassGroup ||--o{ Placement : assigns
-    SchoolYear ||--o{ Placement : applies
+    Pupil }o--o| ClassGroup : current_class
     Locker ||--o{ LockerSlot : allocates
     SchoolYear ||--o{ LockerSlot : applies
     Pupil ||--o{ Hold : requests
@@ -85,7 +82,7 @@ development edge; Django's port is not published to the host.
 | Staff | `PATCH /api/v1/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
 | Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | `GET /api/v1/pupil-class-options`: classes in selectable school years |
-| Verified guardian | Create/list own pupils; create/list their school-year placements |
+| Verified guardian | Create/list own pupils |
 | Verified guardian | `PUT /api/v1/pupils/{id}` with `{"first_name", "last_name", "class_id": "UUID" or null}`: replace the pupil's name and current class in one transaction; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
@@ -97,7 +94,7 @@ snapshot rejects more than 5,000 rows in any component rather than silently
 truncating. It excludes vendor identifiers and all pupil/credential data.
 
 Guardian IDs come from the authenticated principal, never a submitted owner ID.
-Unknown and other guardians' pupil/placement/hold IDs return 404. Missing login
+Unknown and other guardians' pupil/hold IDs return 404. Missing login
 returns 401, unverified mailbox or missing staff role returns 403, invalid
 relationships return 422, and conflicting claims return 409.
 
@@ -110,8 +107,10 @@ the guardian portal's school (`GUARDIAN_SCHOOL_SLUG`, or the only school); when
 none can be determined, creating a pupil returns 503.
 
 This is a create/read foundation, not unrestricted CRUD. Pupil transfers,
-deletion, placement changes with existing claims, subgroup eligibility and
-staff recovery operations need explicit policies before endpoints are added.
+deletion, subgroup eligibility and staff recovery operations need explicit
+policies before endpoints are added. Class changes are supported by
+`PUT /api/v1/pupils/{id}`; existing hold and booking class snapshots remain
+unchanged.
 
 ### Exclusive holds
 
