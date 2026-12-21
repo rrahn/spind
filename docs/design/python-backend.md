@@ -22,9 +22,9 @@ anonymise or remove records in the appropriate order.
 | School | Inventory and class-system boundary; not the contracting operator | Slug |
 | SchoolYear | School, named rental period, access dates, booking start, booking switch and price in cents | School + label |
 | Floor | School, level, display name, optional local image path | School + level |
-| Classroom | Floor and room label | Floor + label |
+| Classroom | Floor, room label and optional normalized floor-plan anchor | Floor + label |
 | ClassGroup | School year, named class and classroom | School year + class label |
-| LockerUnit | Floor, cabinet number, floor-plan coordinates and dimensions | Floor + cabinet number |
+| LockerUnit | Floor, cabinet number, normalized floor-plan anchor and dimensions | Floor + cabinet number |
 | Locker | Individually bookable compartment; unit, compartment number, serviceability, optional vendor identifier | Unit + compartment |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
