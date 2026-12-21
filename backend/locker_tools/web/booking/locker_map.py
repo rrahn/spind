@@ -3,7 +3,6 @@
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
@@ -56,12 +55,9 @@ def locker_map(user: User, pupil_id: UUID) -> dict[str, Any]:
         lockers_by_unit.setdefault(locker.unit_id, []).append(
             {"id": locker.pk, "compartment": locker.compartment, "status": status(locker)}
         )
+    # Take units from the compartment snapshot so a compartment added meanwhile cannot surface a unit without one.
     units = list(
-        LockerUnit.objects.filter(floor__school_id=pupil.school_id)
-        .select_related("floor")
-        .annotate(compartment_count=Count("locker"))
-        .filter(compartment_count__gt=0)
-        .order_by("floor__level", "number")
+        LockerUnit.objects.filter(pk__in=lockers_by_unit.keys()).select_related("floor").order_by("floor__level", "number")
     )
     candidates = [
         LockerCandidate(
