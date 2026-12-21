@@ -286,4 +286,23 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeHidden();
         await expect(page.getByRole('button', { name: 'Neu laden' })).toBeVisible();
     });
+
+    test('expires a hold only once when the server still reports it because the device clock runs ahead', async ({ page }) => {
+        await page.clock.install();
+        const expires = new Date(Date.now() + 60000).toISOString();
+        let loads = 0;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => {
+            loads += 1;
+            return route.fulfill({ json: withHold(demoLockerMap(), 'l101-7', expires) });
+        });
+        await page.goto('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+        const before = loads;
+
+        await page.clock.fastForward(75000);
+        await expect(page.getByRole('alert')).toContainText('Deine Reservierung ist abgelaufen');
+        await page.clock.fastForward(60000);
+
+        expect(loads - before).toBe(1);
+    });
 });

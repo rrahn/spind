@@ -72,6 +72,7 @@ export default function LockerPickerPage() {
     const [pendingUnit, setPendingUnit] = useState<number>();
     const lastLoad = useRef(0);
     const generation = useRef(0);
+    const expiredHoldId = useRef<string>();
     const selection = useRef(selectedId);
     selection.current = selectedId;
 
@@ -275,6 +276,9 @@ export default function LockerPickerPage() {
     }
 
     async function expire() {
+        // A device clock ahead of the server's expires the hold early; when the reload still returns it, wait for the server.
+        if (!m.hold || m.hold.id === expiredHoldId.current) return;
+        expiredHoldId.current = m.hold.id;
         dropOwnHold();
         const fresh = await refresh();
         const text = 'Deine Reservierung ist abgelaufen. Das Fach ist wieder für alle frei – wähle es erneut, falls es noch frei ist.';
