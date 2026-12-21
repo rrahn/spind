@@ -222,4 +222,26 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
     });
+
+    test('keeps an active reservation on screen when a background refresh fails', async ({ page }) => {
+        await page.clock.install();
+        const expires = new Date(Date.now() + 30 * 60000).toISOString();
+        let failedLoads = 0;
+        let failing = false;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => {
+            if (!failing) return route.fulfill({ json: withHold(demoLockerMap(), 'l101-7', expires) });
+            failedLoads += 1;
+            return route.fulfill({ status: 503 });
+        });
+        await page.goto('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+
+        failing = true;
+        await page.clock.fastForward(11000);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+        await expect.poll(() => failedLoads).toBeGreaterThan(0);
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
+    });
 });
