@@ -44,14 +44,18 @@ function unitsForFloor(level: number): LockerUnit[] {
     });
 }
 
+// Same weighting as the server's ProximityCost: vertical plan distance counts 0.6.
+function planDistance(unit: LockerUnit, x: number, y: number): number {
+    return Math.hypot(unit.x - x, (unit.y - y) * 0.6);
+}
+
 function roomsForFloor(level: number, labels: string[], floorUnits: LockerUnit[]): MapRoom[] {
     return labels.map((label, index) => {
         const spotIndex = floorSpots[level].indexOf(nearestSpot[index]);
         const nearest = floorUnits[Math.max(spotIndex, 0)];
         const [x, y] = roomAnchors[index];
-        // Same weighting as the server's ProximityCost: vertical plan distance counts 0.6.
-        const distance = (unit: LockerUnit) => Math.hypot(unit.x - x, (unit.y - y) * 0.6);
-        const others = floorUnits.filter(unit => unit !== nearest).sort((a, b) => distance(a) - distance(b) || a.number - b.number);
+        const others = floorUnits.filter(unit => unit !== nearest)
+            .sort((a, b) => planDistance(a, x, y) - planDistance(b, x, y) || a.number - b.number);
         return {
             id: `r${label}`, label, floor_id: `f${level}`, x, y,
             suggestion: null,
@@ -62,7 +66,7 @@ function roomsForFloor(level: number, labels: string[], floorUnits: LockerUnit[]
 
 /**
  * Points every room whose suggestion is missing or no longer free at the first free locker, like the server:
- * same-floor units in `nearby_unit_ids` order first, then the nearest other floor.
+ * same-floor units in `nearby_unit_ids` order first, then other floors by floors away, plan distance and number.
  */
 function refreshSuggestions(map: LockerMap): LockerMap {
     const free = new Set(map.units.flatMap(unit => unit.compartments).filter(c => c.status === 'free').map(c => c.id));
@@ -71,10 +75,13 @@ function refreshSuggestions(map: LockerMap): LockerMap {
         ...map,
         rooms: map.rooms.map(room => {
             if (room.suggestion && free.has(room.suggestion.locker_id)) return room;
+            const floorsAway = (unit: LockerUnit) => Math.abs(level(unit.floor_id) - level(room.floor_id));
             const ranked = [
                 ...room.nearby_unit_ids.map(id => map.units.find(unit => unit.id === id)).filter((unit): unit is LockerUnit => unit !== undefined),
                 ...map.units.filter(unit => unit.floor_id !== room.floor_id)
-                    .sort((a, b) => Math.abs(level(a.floor_id) - level(room.floor_id)) - Math.abs(level(b.floor_id) - level(room.floor_id)) || a.number - b.number),
+                    .sort((a, b) => floorsAway(a) - floorsAway(b)
+                        || planDistance(a, room.x, room.y) - planDistance(b, room.x, room.y)
+                        || a.number - b.number),
             ];
             const unit = ranked.find(candidate => candidate.compartments.some(c => free.has(c.id)));
             const locker = unit?.compartments.find(c => free.has(c.id));
