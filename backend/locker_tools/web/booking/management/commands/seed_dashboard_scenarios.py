@@ -174,8 +174,11 @@ class Command(BaseCommand):
             if Booking.objects.filter(pupil=pupil, school_year=upcoming).exists():
                 continue
             slot, _ = LockerSlot.objects.get_or_create(locker=lockers[key], school_year=upcoming)
-            # A demo guardian may have booked this compartment after an earlier seed run.
-            if Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists():
+            # A demo guardian may have reserved or booked this compartment after an earlier seed run.
+            if (
+                Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists()
+                or Hold.objects.filter(slot=slot, status=Hold.Status.ACTIVE, expires_at__gt=now).exists()
+            ):
                 continue
             claim = {"slot": slot, "pupil": pupil, "school_year": upcoming, "class_label": group_.label}
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
