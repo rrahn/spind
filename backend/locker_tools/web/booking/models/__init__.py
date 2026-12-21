@@ -9,7 +9,6 @@ from .locker import Locker
 from .locker_slot import LockerSlot
 from .locker_unit import LockerUnit
 from .payment_attempt import PaymentAttempt
-from .placement import Placement
 from .pupil import Pupil
 from .school import School
 from .school_year import SchoolYear
@@ -28,7 +27,6 @@ __all__ = [
     "LockerSlot",
     "LockerUnit",
     "PaymentAttempt",
-    "Placement",
     "Pupil",
     "School",
     "SchoolYear",

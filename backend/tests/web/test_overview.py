@@ -96,33 +96,6 @@ class TestOverviewChildClass:
         children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
         assert (children["New"]["class_label"], children["New"]["classroom"]) == ("7A", "101")
 
-    def test_class_assigned_through_placement_shows_that_class(self, client, inventory):
-        pupil = client.post(
-            "/api/v1/pupils", {"first_name": "New", "last_name": "Child"}, content_type="application/json",
-        ).json()
-        response = client.post(
-            f"/api/v1/pupils/{pupil['id']}/placements", {"class_group_id": str(inventory["group"].pk)},
-            content_type="application/json",
-        )
-        assert response.status_code == 200
-        children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
-        assert (children["New"]["class_label"], children["New"]["classroom"]) == ("7A", "101")
-
-    def test_placement_in_an_earlier_year_keeps_the_newer_class(self, client, inventory):
-        earlier = SchoolYear.objects.create(
-            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
-            booking_opens=timezone.now(), price_cents=2000,
-        )
-        earlier_class = ClassGroup.objects.create(school_year=earlier, label="6A", classroom=inventory["room"])
-        response = client.post(
-            f"/api/v1/pupils/{inventory['pupil'].pk}/placements", {"class_group_id": str(earlier_class.pk)},
-            content_type="application/json",
-        )
-        assert response.status_code == 200
-        children = {c["first_name"]: c for c in client.get("/api/v1/overview").json()["children"]}
-        assert children["Synthetic"]["class_label"] == "7A"
-
-
 def test_closed_release_hides_booking_but_keeps_bookings(client, inventory):
     book(inventory["pupil"], inventory["locker"], inventory["year"])
     SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)

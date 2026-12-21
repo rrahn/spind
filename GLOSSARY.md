@@ -40,7 +40,7 @@ the next school year.
 _Avoid_: Payment, hold
 
 **School year**:
-The named annual period to which a pupil's class placement and locker booking
+The named annual period to which a pupil's class and locker booking
 apply.
 _Avoid_: Rolling rental period
 
@@ -59,9 +59,9 @@ The room associated with a class for the relevant school year and used to guide
 nearby locker selection.
 _Avoid_: Locker location
 
-**Placement**:
-A pupil's membership of a named class for one school year.
-_Avoid_: Grade (a placement includes the particular class and year)
+**Current class**:
+The pupil's single current class, including the school year through its class
+group; it may be unknown until assigned or selected again after promotion.
 
 **Locker slot**:
 A particular locker's allocation for one school year, independent of temporary

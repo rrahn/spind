@@ -21,7 +21,6 @@ from .booking.models import (
     Hold,
     Locker,
     LockerUnit,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -100,10 +99,6 @@ class PupilIn(Schema):
     class_id: UUID | None = None
 
 
-class PlacementIn(Schema):
-    class_group_id: UUID
-
-
 class HoldIn(Schema):
     pupil_id: UUID
     locker_id: UUID
@@ -137,12 +132,6 @@ class PupilOut(IdOut):
     first_name: str
     last_name: str
     current_class: CurrentClassOut | None
-
-
-class PlacementOut(IdOut):
-    pupil_id: UUID
-    school_year_id: UUID
-    class_group_id: UUID
 
 
 class HoldOut(IdOut):
@@ -313,7 +302,7 @@ class WindowOut(Schema):
 def booking_window(request, year_id: UUID, payload: WindowIn):
     staff(request)
     with transaction.atomic():
-        # NO KEY UPDATE lets foreign-key checks of concurrent placements pass while promotion waits for their pupil.
+        # NO KEY UPDATE lets concurrent claim foreign-key checks pass while promotion waits for a pupil.
         year = get_object_or_404(SchoolYear.objects.select_for_update(no_key=True), pk=year_id)
         get_object_or_404(School.objects.select_for_update(), pk=year.school_id)
         if payload.enabled and SchoolYear.objects.filter(
@@ -472,29 +461,6 @@ def edit_pupil(request, pupil_id: UUID, payload: PupilIn):
         pupil.last_name = payload.last_name
         pupil.save(update_fields=["first_name", "last_name", "current_class"])
         return pupil
-
-
-@api.get("/pupils/{pupil_id}/placements", response=list[PlacementOut])
-def placements(request, pupil_id: UUID):
-    verified_guardian(request)
-    get_object_or_404(Pupil, pk=pupil_id, guardian=request.user)
-    return list(Placement.objects.filter(pupil_id=pupil_id))
-
-
-@api.post("/pupils/{pupil_id}/placements", response=PlacementOut)
-def add_placement(request, pupil_id: UUID, payload: PlacementIn):
-    verified_guardian(request)
-    with transaction.atomic():
-        pupil = get_object_or_404(Pupil.objects.select_for_update(), pk=pupil_id, guardian=request.user)
-        group = get_object_or_404(ClassGroup.objects.select_related("school_year"), pk=payload.class_group_id)
-        if pupil.school_id != group.school_year.school_id:
-            raise HttpError(422, "Pupil and class must belong to the same school.")
-        placement = create(Placement, {"pupil": pupil, "class_group": group, "school_year": group.school_year})
-        current = pupil.current_class
-        if current is None or group.school_year.access_starts >= current.school_year.access_starts:
-            pupil.current_class = group
-            pupil.save(update_fields=["current_class"])
-        return placement
 
 
 @api.post("/holds", response=HoldOut)

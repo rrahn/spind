@@ -15,7 +15,6 @@ from locker_tools.web.booking.models import (
     ClassGroup,
     Hold,
     Locker,
-    Placement,
     Pupil,
     School,
     SchoolYear,
@@ -127,40 +126,6 @@ def test_paid_booking_not_displaced_by_expired_hold(inventory, guardian):
     assert booking.status == Booking.Status.CONFIRMED
 
 
-def test_hold_does_not_deadlock_with_a_placement_for_the_same_pupil(inventory, guardian):
-    # The placement locks the pupil first; its foreign-key check then needs a key-share lock on the year
-    # that the hold has already locked while it waits for the pupil.
-    pupil_locked, hold_waits = Event(), Event()
-    other_class = ClassGroup.objects.create(school_year=inventory["year"], label="7B", classroom=inventory["room"])
-    Placement.objects.filter(pupil=inventory["pupil"]).delete()
-
-    def place():
-        close_old_connections()
-        try:
-            with transaction.atomic():
-                Pupil.objects.select_for_update().get(pk=inventory["pupil"].pk)
-                pupil_locked.set()
-                hold_waits.wait(timeout=10)
-                time.sleep(0.5)
-                Placement.objects.create(pupil=inventory["pupil"], class_group=other_class, school_year=inventory["year"])
-            return "placed"
-        finally:
-            connection.close()
-
-    def claim():
-        close_old_connections()
-        try:
-            pupil_locked.wait(timeout=10)
-            hold_waits.set()
-            return acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk).class_label
-        finally:
-            connection.close()
-
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        placed, held = executor.submit(place), executor.submit(claim)
-        assert (placed.result(timeout=30), held.result(timeout=30)) == ("placed", "7A")
-
-
 def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, guardian):
     expiring = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
     Hold.objects.filter(pk=expiring.pk).update(expires_at=timezone.now() + timedelta(seconds=1))
@@ -217,33 +182,6 @@ class TestReleaseLocking:
             return client.patch(path, data=json.dumps({"enabled": True}), content_type="application/json").status_code
         finally:
             connection.close()
-
-    def test_release_does_not_deadlock_with_a_placement_for_a_moving_pupil(self, inventory, staff, moving_pupil):
-        # The placement locks the pupil first; its foreign-key check then needs a key-share lock on the released
-        # year that the release has already locked while it waits for the pupil.
-        pupil_locked, release_waits = Event(), Event()
-
-        def place():
-            close_old_connections()
-            try:
-                with transaction.atomic():
-                    Pupil.objects.select_for_update().get(pk=moving_pupil.pk)
-                    pupil_locked.set()
-                    release_waits.wait(timeout=10)
-                    time.sleep(0.5)
-                    Placement.objects.create(pupil=moving_pupil, class_group=inventory["group"], school_year=inventory["year"])
-                return "placed"
-            finally:
-                connection.close()
-
-        def release():
-            pupil_locked.wait(timeout=10)
-            release_waits.set()
-            return self.release(staff, inventory["year"])
-
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            placed, released = executor.submit(place), executor.submit(release)
-            assert (placed.result(timeout=30), released.result(timeout=30)) == ("placed", 200)
 
     def test_class_edit_waiting_for_the_school_does_not_hold_the_pupil(self, inventory, guardian, moving_pupil):
         # A release locks the school before the pupils, so a class edit must take the locks in the same order.
