@@ -47,11 +47,11 @@ check:
     set -uo pipefail
     just _frontend "yarn lint && yarn typecheck && yarn test:client" 2>&1 | sed -u 's/^/[frontend] /' &
     frontend=$!
-    { (cd {{backend_dir}} && uv run ruff check .) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
+    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
     backend=$?
     wait "$frontend"; frontend=$?
     [[ $frontend -eq 0 ]] || echo "check: frontend FAILED (eslint, tsc or client tests; see [frontend] lines)" >&2
-    [[ $backend -eq 0 ]] || echo "check: backend FAILED (ruff or test-db; see [backend] lines)" >&2
+    [[ $backend -eq 0 ]] || echo "check: backend FAILED (ruff, mypy or test-db; see [backend] lines)" >&2
     [[ $frontend -eq 0 && $backend -eq 0 ]] && echo "check: all passed"
 
 # Lint the backend (pinned ruff) and the frontend (eslint).
@@ -59,8 +59,9 @@ lint:
     cd {{backend_dir}} && uv run ruff check .
     just _frontend "yarn lint"
 
-# Type-check the frontend, including its tests.
+# Type-check the backend (mypy) and the frontend, including their tests.
 typecheck:
+    cd {{backend_dir}} && uv run mypy
     just _frontend "yarn typecheck"
 
 # Run the frontend API client tests.

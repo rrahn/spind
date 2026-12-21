@@ -10,7 +10,8 @@ Security-relevant slices follow `docs/adr/0002-parent-account-security.md`. Use 
 
 ## Testing
 
-- `just check`: the contract for every change: ruff, ESLint, `tsc`, client tests and backend web tests. A change is done only when it passes; do not weaken a rule or exclude a file to make it pass without the maintainer's approval. Needs only Docker and uv.
+- `just check`: the contract for every change: ruff, mypy, ESLint, `tsc`, client tests and backend web tests. A change is done only when it passes; do not weaken a rule or exclude a file to make it pass without the maintainer's approval. Needs only Docker and uv.
+- Python code is type-checked with mypy (django-stubs plugin). Annotate every parameter and return type in new or changed Python code; `just typecheck` runs mypy and `tsc`.
 - `just test-db [pytest args]`: backend web tests on a throwaway PostgreSQL; needs only Docker and uv. Use real PostgreSQL for anything touching storage or concurrency.
 - `just test-db-seed`: keeps that DB running with synthetic verified/unverified guardians for manual login checks.
 - Run a second worktree's stack beside another with `COMPOSE_PROJECT_NAME`, `APP_PORT`, `MAIL_PORT` (see `.env.example`); email lands in Mailpit.
