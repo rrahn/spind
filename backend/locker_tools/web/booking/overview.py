@@ -66,7 +66,7 @@ def selectable_school_years(school, now):
 
 
 def locker_label(locker):
-    return f"{locker.unit.number}-{locker.compartment:02d}"
+    return f"{locker.unit.number:03d}-{locker.compartment:02d}"
 
 
 def guardian_overview(user):

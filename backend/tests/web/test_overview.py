@@ -102,7 +102,7 @@ def test_closed_release_hides_booking_but_keeps_bookings(client, inventory):
     data = client.get("/api/v1/overview").json()
     assert data["release"]["open"] is False
     assert data["children"][0]["can_book"] is False
-    assert [b["locker"] for b in data["current_bookings"]] == ["1-01"]
+    assert [b["locker"] for b in data["current_bookings"]] == ["001-01"]
 
 
 def test_release_has_no_deadline_until_withdrawn(client, inventory):
@@ -124,7 +124,7 @@ def test_bookings_split_into_current_and_past(client, inventory):
     assert [b["id"] for b in data["current_bookings"]] == [str(current.pk)]
     assert data["current_bookings"][0] | {"booked_at": None} == {
         "id": str(current.pk), "pupil_id": str(inventory["pupil"].pk), "child_name": "Synthetic Pupil",
-        "locker": "1-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
+        "locker": "001-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
         "status": "confirmed", "booked_at": None,
     }
     assert [(b["school_year"], b["class_label"], b["status"]) for b in data["past_bookings"]] == [("2025/26", "6A", "ended")]
