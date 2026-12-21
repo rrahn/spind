@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Child, Overview, OverviewBooking } from '../../api/portal';
 import AddChildDialog from './AddChildDialog';
 
@@ -74,6 +75,7 @@ function Availability({ overview, onEditChild }: { overview: Overview; onEditChi
 
 /** Without `onEditChild` the child can book; with it, booking is blocked until a class is chosen. */
 function BookingOffer({ child, schoolYear, onEditChild }: { child: Child; schoolYear: string | null; onEditChild?: EditChild }) {
+    const navigate = useNavigate();
     const [message, setMessage] = React.useState(false);
     const [tipDismissed, setTipDismissed] = React.useState(false);
     const hintId = React.useId();
@@ -96,14 +98,12 @@ function BookingOffer({ child, schoolYear, onEditChild }: { child: Child; school
             <span className={tipDismissed ? 'pp-book-action pp-tooltip-dismissed' : 'pp-book-action'}
                 onMouseEnter={() => setTipDismissed(false)} onFocus={() => setTipDismissed(false)}>
                 <button type="button" className="pp-primary" aria-disabled={blocked || undefined}
-                    aria-describedby={blocked ? hintId : undefined} onClick={() => setMessage(true)}>Schließfach buchen</button>
+                    aria-describedby={blocked ? hintId : undefined} onClick={() => (blocked ? setMessage(true) : navigate(`/konto/schliessfach/${child.id}`))}>Schließfach buchen</button>
                 {blocked && <span id={hintId} role="tooltip" className="pp-tooltip">{hint}</span>}
             </span>
         </div>
-        {message && (blocked
-            ? <p role="alert" className="pp-notice pp-notice-warning">{hint}{' '}
-                <button type="button" className="pp-text" onClick={() => onEditChild?.(child)}>Klasse auswählen</button></p>
-            : <p role="status" className="pp-notice">Die Buchung folgt in Kürze.</p>)}
+        {message && blocked && <p role="alert" className="pp-notice pp-notice-warning">{hint}{' '}
+            <button type="button" className="pp-text" onClick={() => onEditChild?.(child)}>Klasse auswählen</button></p>}
     </section>;
 }
 

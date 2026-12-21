@@ -129,14 +129,15 @@ test.describe('guardian edits child details', () => {
         await expect(tooltip).toBeVisible();
     });
 
-    test('tells a guardian of a bookable child that booking follows soon', async ({ page }) => {
+    test('takes a guardian of a bookable child to the locker picker', async ({ page }) => {
         await page.route('**/api/v1/overview', route => route.fulfill({ json: overview(child) }));
+        await page.route('**/api/v1/pupils/p1/locker-map', route => route.fulfill({ status: 409, json: { detail: 'closed' } }));
 
         await page.goto('/konto');
         const book = page.getByRole('button', { name: 'Schließfach buchen' });
         await expect(book).not.toHaveAttribute('aria-disabled', 'true');
         await book.click();
-        await expect(page.getByRole('status')).toHaveText('Die Buchung folgt in Kürze.');
+        await expect(page).toHaveURL(/\/konto\/schliessfach\/p1$/);
     });
 
     test('describes the class requirement for screen readers when adding a child', async ({ page }) => {
