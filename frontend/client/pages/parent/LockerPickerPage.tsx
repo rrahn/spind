@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Compartment, getLockerMap, LockerMap, LockerMapResult, LockerUnit, MapRoom, releaseHold, reserveLocker } from '../../api/lockerMap';
+import { ActiveHold, Compartment, getLockerMap, LockerMap, LockerMapResult, LockerUnit, MapRoom, releaseHold, reserveLocker } from '../../api/lockerMap';
 import { Brand } from '../../components/ParentBrand';
 import FloorPlan from '../../components/locker/FloorPlan';
 import FloorSwitcher, { floorShortName } from '../../components/locker/FloorSwitcher';
@@ -24,6 +24,17 @@ function locate(map: LockerMap, lockerId: string | undefined): Located | undefin
     return undefined;
 }
 
+function withOwnHold(map: LockerMap, hold: ActiveHold): LockerMap {
+    return {
+        ...map,
+        hold,
+        units: map.units.map(unit => ({
+            ...unit,
+            compartments: unit.compartments.map(c => (c.id === hold.locker_id ? { ...c, status: 'held_by_pupil' } : c)),
+        })),
+    };
+}
+
 // Units the server did not rank (for example on another floor) go last.
 function nearbyRank(room: MapRoom, unitId: string): number {
     const rank = room.nearby_unit_ids.indexOf(unitId);
@@ -45,17 +56,22 @@ export default function LockerPickerPage() {
     const [highlightedUnit, setHighlightedUnit] = useState<number>();
     const [pendingUnit, setPendingUnit] = useState<number>();
     const lastLoad = useRef(0);
+    const generation = useRef(0);
     const selection = useRef(selectedId);
     selection.current = selectedId;
 
-    const refresh = useCallback(async (): Promise<LockerMapResult> => {
+    // keepMap: a failed load leaves the current map in place, e.g. right after a reservation the server already holds.
+    const refresh = useCallback(async (keepMap = false): Promise<LockerMapResult> => {
         lastLoad.current = Date.now();
+        const ticket = ++generation.current;
         const next = await getLockerMap(pupilId);
+        // An older snapshot answering late must not undo a newer one, such as the hold just reserved.
+        if (ticket !== generation.current) return next;
         if (next.kind === 'signed-out') {
             navigate('/anmelden', { replace: true, state: { from: `/konto/schliessfach/${pupilId}` } satisfies LoginState });
             return next;
         }
-        setResult(next);
+        setResult(current => (keepMap && next.kind !== 'ok' && current?.kind === 'ok' ? current : next));
         if (next.kind === 'ok') {
             const chosen = selection.current && locate(next.map, selection.current);
             if (chosen && chosen.compartment.status !== 'free') {
@@ -172,7 +188,8 @@ export default function LockerPickerPage() {
     }
 
     function showUnit(number: number) {
-        const unit = m.units.find(candidate => candidate.number === number);
+        // Cabinet numbers are only unique per floor.
+        const unit = units.find(candidate => candidate.number === number);
         const firstFree = unit?.compartments.find(c => c.status === 'free');
         const alreadyChosen = unit?.compartments.some(c => c.id === selectedId);
         if (unit && firstFree && !alreadyChosen && !m.hold && !busy) {
@@ -203,15 +220,21 @@ export default function LockerPickerPage() {
         const outcome = await reserveLocker(m.pupil.id, selected.compartment.id);
         if (outcome.kind === 'ok') {
             setSelectedId(undefined);
-            await refresh();
-            setNotice({ tone: 'info', text: `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 30 Minuten ab.` });
+            setResult(current => (current?.kind === 'ok' ? { kind: 'ok', map: withOwnHold(current.map, outcome.hold) } : current));
+            const fresh = await refresh(true);
+            const reserved = `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 30 Minuten ab.`;
+            setNotice(fresh.kind === 'ok'
+                ? { tone: 'info', text: reserved }
+                : { tone: 'error', text: `${reserved} Die Verfügbarkeit der anderen Fächer konnte nicht aktualisiert werden.` });
         } else if (outcome.kind === 'rejected') {
             setSelectedId(undefined);
             const fresh = await refresh();
             const now = fresh.kind === 'ok' ? locate(fresh.map, selected.compartment.id) : undefined;
-            if (now && (now.compartment.status === 'taken' || now.compartment.status === 'out_of_service')) {
+            if (now?.compartment.status === 'taken') {
                 setLostId(selected.compartment.id);
                 setNotice({ tone: 'error', text: `Fach ${selected.label} wurde gerade von jemand anderem reserviert. Für dich wurde nichts reserviert und nichts berechnet – bitte wähle ein anderes Fach.` });
+            } else if (now?.compartment.status === 'out_of_service') {
+                setNotice({ tone: 'error', text: `Fach ${selected.label} ist gerade nicht verfügbar. Für dich wurde nichts reserviert und nichts berechnet – bitte wähle ein anderes Fach.` });
             } else {
                 setNotice({ tone: 'error', text: `Fach ${selected.label} konnte nicht reserviert werden. Bitte lade die Seite neu und versuche es erneut.` });
             }
