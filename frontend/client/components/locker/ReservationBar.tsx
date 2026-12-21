@@ -21,8 +21,11 @@ function useMinutesLeft(expiresAt: string | undefined, onExpired: () => void): n
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         if (!expiresAt) return undefined;
-        const timer = window.setInterval(() => setNow(Date.now()), 15000);
-        return () => window.clearInterval(timer);
+        const tick = () => setNow(Date.now());
+        // A new hold must not be measured against the clock of an earlier one.
+        const first = window.setTimeout(tick, 0);
+        const timer = window.setInterval(tick, 15000);
+        return () => { window.clearTimeout(first); window.clearInterval(timer); };
     }, [expiresAt]);
     const expired = useRef(onExpired);
     expired.current = onExpired;
