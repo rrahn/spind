@@ -49,6 +49,11 @@ A named pupil group for a particular school year, such as 7A, 7B, 7N, or Q1,
 whose classroom is managed by the operator.
 _Avoid_: Grade (when the class subdivision affects the room)
 
+**Counting system**:
+A school's rule for naming classes and moving them up a grade, e.g. tracked
+grades 5-10 (7A becomes 8A) followed by untracked grades 11-12.
+_Avoid_: Label format, numbering scheme
+
 **Classroom**:
 The room associated with a class for the relevant school year and used to guide
 nearby locker selection.

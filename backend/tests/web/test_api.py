@@ -688,19 +688,33 @@ class TestPromotionOnRelease:
         pupil.refresh_from_db()
         assert pupil.current_class == inventory["group"]
 
+    def test_pupil_leaving_the_last_tracked_grade_moves_into_the_untracked_grade(self, staff_client, inventory, previous_year):
+        eleventh = ClassGroup.objects.create(school_year=inventory["year"], label="11", classroom=inventory["room"])
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="10A", classroom=inventory["room"]))
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert (response.status_code, response.json()["unresolved_pupils"]) == (200, [])
+        pupil.refresh_from_db()
+        assert pupil.current_class == eleventh
+
     def test_pupils_without_a_matching_class_keep_their_class_and_are_listed(self, staff_client, inventory, previous_year):
-        upper = ClassGroup.objects.create(school_year=previous_year, label="Q1", classroom=inventory["room"])
+        final = ClassGroup.objects.create(school_year=previous_year, label="12", classroom=inventory["room"])
         unconfigured = ClassGroup.objects.create(school_year=previous_year, label="6B", classroom=inventory["room"])
-        stuck = [self.pupil_in(inventory, upper, "Upper"), self.pupil_in(inventory, unconfigured, "Unconfigured")]
+        unreadable = ClassGroup.objects.create(school_year=previous_year, label="Q1", classroom=inventory["room"])
+        ClassGroup.objects.create(school_year=inventory["year"], label="13", classroom=inventory["room"])
+        classes = [final, unconfigured, unreadable]
+        stuck = [self.pupil_in(inventory, group, name) for group, name in zip(classes, ["Final", "Unconfigured", "Unreadable"])]
 
         response = self.release(staff_client, inventory["year"])
 
         assert response.status_code == 200
         assert sorted(response.json()["unresolved_pupils"], key=lambda item: item["class_label"]) == [
+            {"id": str(stuck[0].pk), "first_name": "Final", "last_name": "Pupil", "class_label": "12"},
             {"id": str(stuck[1].pk), "first_name": "Unconfigured", "last_name": "Pupil", "class_label": "6B"},
-            {"id": str(stuck[0].pk), "first_name": "Upper", "last_name": "Pupil", "class_label": "Q1"},
+            {"id": str(stuck[2].pk), "first_name": "Unreadable", "last_name": "Pupil", "class_label": "Q1"},
         ]
-        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in stuck] == [upper, unconfigured]
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in stuck] == classes
 
     def test_pupils_outside_the_preceding_year_are_untouched(self, staff_client, inventory, previous_year):
         older = SchoolYear.objects.create(
@@ -760,3 +774,30 @@ class TestPromotionOnRelease:
         assert self.release(staff_client, inventory["year"]).status_code == 200
 
         assert Hold.objects.get(pk=earlier.pk).class_label == "6A"
+
+
+class TestAddClass:
+    @pytest.fixture
+    def staff_client(self, client, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        return client
+
+    @staticmethod
+    def add(client, inventory, label):
+        return post(client, "/api/v1/classes", {
+            "school_year_id": str(inventory["year"].pk), "classroom_id": str(inventory["room"].pk), "label": label,
+        })
+
+    def test_label_of_the_school_counting_system_is_accepted(self, staff_client, inventory):
+        response = self.add(staff_client, inventory, "11")
+
+        assert response.status_code == 200
+        assert ClassGroup.objects.get(pk=response.json()["id"]).label == "11"
+
+    @pytest.mark.parametrize("label", ["Q1", "7 A", "11A"])
+    def test_label_outside_the_school_counting_system_is_rejected(self, staff_client, inventory, label):
+        response = self.add(staff_client, inventory, label)
+
+        assert response.status_code == 422
+        assert not ClassGroup.objects.filter(label=label).exists()

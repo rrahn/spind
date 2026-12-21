@@ -10,6 +10,7 @@ from ninja.pagination import paginate
 from ninja.security import django_auth
 from pydantic import Field
 
+from .booking.class_systems import class_system
 from .booking.models import (
     Booking,
     ClassGroup,
@@ -339,16 +340,21 @@ def add_room(request, payload: RoomIn):
 
 
 def check_class_room(year_id, room_id):
-    year = get_object_or_404(SchoolYear, pk=year_id)
+    year = get_object_or_404(SchoolYear.objects.select_related("school"), pk=year_id)
     room = get_object_or_404(Classroom.objects.select_related("floor"), pk=room_id)
     if room.floor.school_id != year.school_id:
         raise HttpError(422, "Class and room must belong to the same school.")
+    return year
 
 
 @api.post("/classes", response=IdOut)
 def add_class(request, payload: ClassIn):
     staff(request)
-    check_class_room(payload.school_year_id, payload.classroom_id)
+    year = check_class_room(payload.school_year_id, payload.classroom_id)
+    try:
+        class_system(year.school).parse(payload.label)
+    except ValueError as error:
+        raise HttpError(422, f"The label does not fit the school's class counting system: {error}") from error
     return create(ClassGroup, payload.model_dump())
 
 

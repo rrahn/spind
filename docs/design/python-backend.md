@@ -189,11 +189,17 @@ The released year is the guardian school's year with `booking_enabled` whose
 bookable (overview and holds) until staff withdraw it via the booking-window switch.
 At most one year per school is released at a time: the database enforces it and
 the booking-window switch answers 409 while another year of the school is enabled.
+Each school has a counting system (`School.class_system`, an ID with one backend
+implementation per system in `booking/class_systems/`). It reads, validates and
+promotes the school's class labels; creating a class whose label it cannot read
+answers 422. The only system so far, `grade_track`, has tracked grades 5-10 (`7A`)
+and untracked grades 11-12 (`10A` becomes `11`); grade 12 is final.
 Enabling the switch moves every pupil whose class belongs to the school's preceding
-year (latest `access_starts` before the released year's) into the next grade's class
-of the released year, in the same transaction: `7A` becomes `8A`. Pupils without a
-matching class (for example `Q1`, or a class staff have not created yet) keep their
-old class, cannot book, and come back as `unresolved_pupils` in the switch's response
+year (latest `access_starts` before the released year's) into the class one grade up
+in the released year, in the same transaction: `7A` becomes `8A`. Pupils in the final
+grade, with a label the counting system cannot read, or without a matching class in
+the released year keep their old class, cannot book, and come back as
+`unresolved_pupils` in the switch's response
 `{"id", "unresolved_pupils": [{"id", "first_name", "last_name", "class_label"}]}`.
 Enabling again is safe and only moves pupils still in the preceding year; disabling
 changes no class. Holds and bookings keep the class label they were taken with.
