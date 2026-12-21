@@ -311,7 +311,8 @@ class WindowOut(Schema):
 def booking_window(request, year_id: UUID, payload: WindowIn):
     staff(request)
     with transaction.atomic():
-        year = get_object_or_404(SchoolYear.objects.select_for_update(), pk=year_id)
+        # NO KEY UPDATE lets foreign-key checks of concurrent placements pass while promotion waits for their pupil.
+        year = get_object_or_404(SchoolYear.objects.select_for_update(no_key=True), pk=year_id)
         get_object_or_404(School.objects.select_for_update(), pk=year.school_id)
         if payload.enabled and SchoolYear.objects.filter(
             school_id=year.school_id, booking_enabled=True,
@@ -454,10 +455,11 @@ def edit_pupil(request, pupil_id: UUID, payload: PupilIn):
             pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
             pupil.current_class = None
         else:
-            pupil = get_object_or_404(
-                pupils.select_related("school"), pk=pupil_id, guardian=request.user,
-            )
-            pupil.current_class = selectable_class(pupil.school, payload.class_id)
+            # Lock the school before the pupil, in the same order as a release that promotes pupils.
+            school_id = get_object_or_404(Pupil, pk=pupil_id, guardian=request.user).school_id
+            school = School.objects.select_for_update().get(pk=school_id)
+            pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
+            pupil.current_class = selectable_class(school, payload.class_id)
         pupil.first_name = payload.first_name
         pupil.last_name = payload.last_name
         pupil.save(update_fields=["first_name", "last_name", "current_class"])
