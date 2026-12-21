@@ -107,8 +107,10 @@ the guardian portal's school (`GUARDIAN_SCHOOL_SLUG`, or the only school); when
 none can be determined, creating a pupil returns 503.
 
 This is a create/read foundation, not unrestricted CRUD. Pupil transfers,
-deletion, class changes with existing claims, subgroup eligibility and
-staff recovery operations need explicit policies before endpoints are added.
+deletion, subgroup eligibility and staff recovery operations need explicit
+policies before endpoints are added. Class changes are supported by
+`PUT /api/v1/pupils/{id}`; existing hold and booking class snapshots remain
+unchanged.
 
 ### Exclusive holds
 
