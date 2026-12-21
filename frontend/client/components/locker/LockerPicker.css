@@ -1,0 +1,179 @@
+/* Restrained map and inventory treatment for an adult booking flow. */
+.lp-root {
+    --lp-free: #365f53;
+    --lp-free-bg: #f3f6f4;
+    --lp-taken: #a4a8a4;
+    --lp-accent: #8d6a35;
+    --lp-home: #c38b31;
+    --lp-home-bg: #fbf1df;
+    --lp-home-ink: #6e4a12;
+    --lp-chosen: #1f4f7a;
+    --lp-chosen-ink: #173a5a;
+    padding-bottom: 132px;
+    color: #233642;
+}
+.lp-back { color: var(--pp-teal); font-size: 13px; text-decoration: none; }
+.lp-main { max-width: 1320px; margin: auto; padding: 24px 20px; }
+.lp-loading { padding: 40px 0; }
+.lp-intro h1 { margin: 8px 0 6px !important; font-size: clamp(24px, 2.4vw, 32px) !important; }
+.lp-intro p { font-size: 14px; }
+.lp-notice { margin: 14px 0 0 !important; }
+.lp-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 18px; }
+
+.lp-map-column { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.lp-floors {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 4px;
+    padding: 0;
+    border-bottom: 1px solid #cfd4d2;
+    background: #f7f7f4;
+}
+.lp-floor {
+    position: relative;
+    min-width: 0;
+    min-height: 54px;
+    padding: 6px 4px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #33434d;
+    display: grid;
+    place-content: center;
+    gap: 2px;
+}
+.lp-floor strong { font-size: 14px; font-weight: 650; }
+.lp-floor span { font-size: 11px; color: #68757b; }
+.lp-floor-selected { border-bottom-color: #365f53; background: #fff; }
+.lp-floor-selected span { color: var(--lp-free); }
+.lp-floor-classroom {
+    position: static;
+    font-style: normal;
+    font-size: 9px;
+    line-height: 1;
+    color: #53675c;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+
+.lp-map-card { min-width: 0; padding: 8px 0; background: transparent; border: 0; }
+.lp-map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.lp-map-toolbar label { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; flex: 1 1 200px; min-width: 0; }
+.lp-map-toolbar select { flex: 1; min-width: 0; max-width: 260px; padding: 8px 30px 8px 9px; font-size: 13px; border-radius: 3px; }
+.lp-map-toolbar .pp-text { padding: 6px 0; font-size: 12px; }
+.lp-map-caption { font-size: 12px; color: #66737a; text-align: left; margin: 6px 0 0 !important; }
+.lp-plan-wrap { container-type: inline-size; }
+.lp-plan-scroll { overflow-x: auto; }
+.lp-plan-dense .lp-plan { min-width: 1080px; }
+.lp-plan-pan-hint { display: none; }
+.pp-root .lp-plan-pan-hint, .pp-root .lp-plan-legend { font-size: 12px; }
+.pp-root .lp-plan-legend { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; color: #5f6b70; }
+.lp-plan-legend li { display: flex; align-items: center; gap: 5px; }
+.lp-swatch { display: inline-grid; place-items: center; min-width: 18px; height: 14px; padding: 0 2px; border: 1px solid; border-radius: 2px; font-size: 9px; font-weight: 600; line-height: 1; }
+.lp-swatch-classroom { border-color: var(--lp-home); background: var(--lp-home-bg); }
+.lp-swatch-free { border-color: var(--lp-free); background: var(--lp-free); color: #fff; }
+.lp-swatch-chosen { border-color: var(--lp-chosen); background: var(--lp-chosen); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--lp-chosen); }
+.lp-swatch-full { border-color: #899390; background: #eef0ed; color: #465450; text-decoration: line-through; }
+@container (width < 1080px) {
+    .lp-plan-pan-hint { display: block; }
+}
+.lp-plan { position: relative; overflow: hidden; border: 1px solid #d5d9d6; background: #fff; container-type: inline-size; }
+.lp-plan-canvas { position: relative; }
+.lp-plan-overflow-below { padding-bottom: 26px; }
+.lp-plan-artwork { display: block; width: 100%; height: auto; }
+.lp-plan-annotations { position: absolute; inset: 0; pointer-events: none; }
+.lp-plan-annotations .lp-room-marker, .lp-plan-annotations .lp-unit-marker {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    display: grid;
+    place-items: center;
+    padding: 2px 3px;
+    border: 1px solid #b6bfba;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, .96);
+    color: #34444d;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+}
+.lp-plan-annotations .lp-room-marker { min-width: 22px; min-height: 18px; padding: 1px 2px; font-size: 10px; border-color: transparent; background: transparent; text-decoration: underline; text-underline-offset: 2px; }
+.lp-plan-annotations .lp-room-marker-classroom { border-color: var(--lp-home); background: var(--lp-home-bg); color: var(--lp-home-ink); text-decoration: none; }
+.lp-plan-annotations .lp-room-marker-selected { outline: 2px solid #34444d; outline-offset: 1px; }
+.lp-plan-annotations .lp-unit-marker { width: 28px; min-height: 22px; border-color: #365f53; color: #fff; background: #365f53; font-size: 11px; font-variant-numeric: tabular-nums; }
+.lp-plan-dense .lp-plan-annotations .lp-unit-marker { width: 30px; min-height: 25px; }
+.lp-plan-annotations .lp-unit-marker-full { border-color: #899390; color: #465450; background: #eef0ed; text-decoration: line-through; }
+.lp-plan-annotations .lp-unit-marker-chosen { border-color: var(--lp-chosen); background: var(--lp-chosen); color: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--lp-chosen); z-index: 1; }
+.lp-plan-missing { min-height: 180px; display: grid; place-items: center; border: 1px solid #d5d9d6; background: #fff; }
+.lp-plan-missing p { max-width: 32em; padding: 18px; font-size: 13px; text-align: center; }
+
+.lp-faces-column { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 10px; align-content: start; min-width: 0; }
+.lp-legend, .lp-hold-hint, .lp-empty { grid-column: 1 / -1; }
+.lp-legend { list-style: none; margin: 0; padding: 0 0 6px; display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11px; color: #5f6b70; }
+.lp-legend li { display: flex; align-items: center; gap: 5px; }
+.lp-key { width: 14px; height: 14px; border-radius: 2px; display: inline-block; border: 1px solid; }
+.lp-hold-hint { font-size: 12px; background: #f5f3ed; padding: 9px 11px; border-left: 2px solid #a48a56; }
+.lp-face-card { min-width: 0; padding: 9px; background: #fff; border: 1px solid #d9ddda; border-radius: 3px; scroll-margin: 80px; }
+.lp-face-card-highlighted { border-color: var(--lp-chosen); box-shadow: 0 0 0 2px rgba(31, 79, 122, .18); }
+.lp-face-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.lp-face-head h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.lp-face-head p { margin: 2px 0 0; color: #6b777d; font-size: 11px; }
+.lp-free-count { padding: 2px 0; color: var(--lp-free); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.lp-free-count-none { color: #747c79; }
+.lp-face { display: grid; gap: 4px; width: 100%; max-width: 320px; margin: auto; padding: 4px; background: #edf0ed; border: 1px solid #e0e4e1; }
+.lp-door { position: relative; min-width: 0; min-height: 43px; padding: 3px; border: 1px solid; border-radius: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; transition: background .12s, border-color .12s; }
+.lp-door::before { content: ""; position: absolute; top: 5px; right: 5px; width: 4px; height: 10px; border-radius: 1px; background: currentColor; opacity: .25; }
+.lp-door-number { font-size: 14px; font-weight: 650; }
+.lp-door-state { display: flex; align-items: center; gap: 2px; min-height: 12px; font-size: 9px; }
+.lp-door-state svg { width: 11px; height: 11px; }
+.lp-door-free, .lp-key.lp-door-free { background: var(--lp-free-bg); border-color: #7a9688; color: var(--lp-free); }
+@media (hover: hover) { .lp-door-free:not(.lp-door-selected):hover { background: #e8efea; border-color: var(--lp-free); } }
+.lp-door-free:active { background: #dfe9e2; }
+.lp-door-selected, .lp-key.lp-door-selected { background: var(--lp-chosen); border-color: var(--lp-chosen-ink); color: #fff; }
+.pp-root .lp-door-selected:disabled { opacity: 1; }
+.lp-door-taken, .lp-key.lp-door-taken { background: repeating-linear-gradient(135deg, #f1f2ef 0 5px, #e5e8e4 5px 10px); border-color: #c3c8c4; color: #747c79; }
+.lp-door-out_of_service, .lp-key.lp-door-out_of_service { background: #eceeeb; border-color: #b9bfba; border-style: solid; color: #6f7773; }
+.lp-door-held_by_pupil { background: #eee9dc; border-color: #8d8061; color: #554a32; }
+.pp-root .lp-door:disabled { opacity: 1; cursor: default; }
+.lp-door-lost { animation: lp-lost 1.2s ease-in-out 2; }
+@keyframes lp-lost { 50% { background: #e6d9d5; border-color: #8c4d42; } }
+.lp-empty { padding: 18px; border: 1px dashed #c7ceca; text-align: center; font-size: 13px; }
+
+.lp-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px max(20px, calc((100vw - 1280px) / 2)); background: #fff; border-top: 1px solid #d5d9d6; }
+.lp-bar-held { background: #f5f3ed; }
+.lp-bar-summary { display: grid; gap: 2px; min-width: 0; font-size: 12px; color: #5e6b71; }
+.lp-bar-summary strong { font-size: 16px; color: #233642; }
+.lp-bar-eyebrow { font-size: 10px; font-weight: 650; color: #4b6257; }
+.lp-bar-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.lp-bar .pp-primary { min-height: 42px; padding: 8px 16px; font-size: 13px; border-radius: 3px; }
+
+@media (max-width: 520px) {
+    .lp-main { padding: 18px 14px; }
+    .lp-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 14px; }
+    .lp-bar-actions { justify-content: space-between; }
+    .lp-bar-actions .pp-primary { flex: 1; }
+    .lp-plan-annotations .lp-room-marker { min-width: 22px; min-height: 18px; font-size: 9px; }
+    .lp-plan-annotations .lp-unit-marker { width: 23px; min-height: 19px; font-size: 9px; }
+    .lp-face { max-width: 290px; }
+}
+
+@container (max-width: 280px) {
+    .lp-plan-annotations .lp-room-marker { min-width: 20px; min-height: 16px; padding: 1px; font-size: 8px; }
+    .lp-plan-annotations .lp-unit-marker { width: 20px; min-height: 14px; font-size: 8px; }
+}
+
+@media (min-width: 900px) {
+    .lp-layout { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 22px; }
+    .lp-map-column { position: sticky; top: 12px; grid-template-columns: 78px minmax(0, 1fr); align-items: start; }
+    .lp-floors { position: static; grid-auto-flow: row; grid-auto-rows: 54px; display: flex; flex-direction: column-reverse; border: 0; border-right: 1px solid #cfd4d2; }
+    .lp-floor { min-height: 54px; border: 0; border-right: 2px solid transparent; }
+    .lp-floor-selected { border-right-color: #365f53; }
+    .lp-face-card { padding: 8px; }
+    .lp-layout:has(.lp-plan-dense) { grid-template-columns: minmax(0, 1fr); }
+    .lp-map-column:has(.lp-plan-dense) { position: static; }
+}
