@@ -10,7 +10,10 @@ import { LoginState } from './LoginPage';
 import './Portal.css';
 import '../../components/locker/LockerPicker.css';
 
-type Notice = { tone: 'info' | 'error'; text: string };
+// retry: the map could not be reloaded, so the notice offers to load it again.
+type Notice = { tone: 'info' | 'error'; text: string; retry?: boolean };
+
+const STALE_MAP = 'Die Verfügbarkeit der Fächer konnte nicht aktualisiert werden.';
 type Located = { unit: LockerUnit; compartment: Compartment; label: string; place: string };
 
 function locate(map: LockerMap, lockerId: string | undefined): Located | undefined {
@@ -31,6 +34,18 @@ function withOwnHold(map: LockerMap, hold: ActiveHold): LockerMap {
         units: map.units.map(unit => ({
             ...unit,
             compartments: unit.compartments.map(c => (c.id === hold.locker_id ? { ...c, status: 'held_by_pupil' } : c)),
+        })),
+    };
+}
+
+// The hold is gone (released or expired); its compartment counts as free until the next reload says otherwise.
+function withoutOwnHold(map: LockerMap): LockerMap {
+    return {
+        ...map,
+        hold: null,
+        units: map.units.map(unit => ({
+            ...unit,
+            compartments: unit.compartments.map(c => (c.status === 'held_by_pupil' ? { ...c, status: 'free' } : c)),
         })),
     };
 }
@@ -223,9 +238,7 @@ export default function LockerPickerPage() {
             setResult(current => (current?.kind === 'ok' ? { kind: 'ok', map: withOwnHold(current.map, outcome.hold) } : current));
             const fresh = await refresh();
             const reserved = `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 30 Minuten ab.`;
-            setNotice(fresh.kind === 'ok'
-                ? { tone: 'info', text: reserved }
-                : { tone: 'error', text: `${reserved} Die Verfügbarkeit der anderen Fächer konnte nicht aktualisiert werden.` });
+            setNotice(fresh.kind === 'ok' ? { tone: 'info', text: reserved } : { tone: 'error', text: `${reserved} ${STALE_MAP}`, retry: true });
         } else if (outcome.kind === 'rejected') {
             setSelectedId(undefined);
             const fresh = await refresh();
@@ -250,11 +263,33 @@ export default function LockerPickerPage() {
         if (!m.hold) return;
         setBusy(true);
         const released = await releaseHold(m.hold.id);
-        await refresh();
+        if (released) dropOwnHold();
+        const fresh = await refresh();
         setBusy(false);
-        setNotice(released
-            ? { tone: 'info', text: 'Die Reservierung ist aufgehoben. Du kannst ein anderes Fach wählen.' }
-            : { tone: 'error', text: 'Die Reservierung konnte nicht aufgehoben werden. Bitte versuche es erneut.' });
+        if (!released) {
+            setNotice({ tone: 'error', text: 'Die Reservierung konnte nicht aufgehoben werden. Bitte versuche es erneut.' });
+            return;
+        }
+        const text = 'Die Reservierung ist aufgehoben. Du kannst ein anderes Fach wählen.';
+        setNotice(fresh.kind === 'ok' ? { tone: 'info', text } : { tone: 'error', text: `${text} ${STALE_MAP}`, retry: true });
+    }
+
+    async function expire() {
+        dropOwnHold();
+        const fresh = await refresh();
+        const text = 'Deine Reservierung ist abgelaufen. Das Fach ist wieder für alle frei – wähle es erneut, falls es noch frei ist.';
+        setNotice(fresh.kind === 'ok' ? { tone: 'error', text } : { tone: 'error', text: `${text} ${STALE_MAP}`, retry: true });
+    }
+
+    function dropOwnHold() {
+        setResult(current => (current?.kind === 'ok' ? { kind: 'ok', map: withoutOwnHold(current.map) } : current));
+    }
+
+    async function reload() {
+        setBusy(true);
+        const fresh = await refresh();
+        setBusy(false);
+        if (fresh.kind === 'ok') setNotice(undefined);
     }
 
     return <Shell>
@@ -265,7 +300,10 @@ export default function LockerPickerPage() {
                 ? <>Wir starten im Stockwerk von Klassenraum <strong>{classroom.label}</strong> (Klasse {m.pupil.class_label}). Du kannst jedes Stockwerk ansehen.</>
                 : <>Wähle ein Stockwerk und ein freies Fach.</>}</p>
         </div>
-        {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`pp-notice${notice.tone === 'error' ? ' pp-notice-error' : ''} lp-notice`}>{notice.text}</p>}
+        {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`pp-notice${notice.tone === 'error' ? ' pp-notice-error' : ''} lp-notice`}>
+            {notice.text}
+            {notice.retry && <> <button type="button" className="pp-text" onClick={reload} disabled={busy}>Neu laden</button></>}
+        </p>}
         <div className="lp-layout">
             <section className="lp-map-column" aria-label="Lageplan">
                 <FloorSwitcher floors={m.floors} selectedId={floor?.id ?? ''} classroomFloorId={classroom?.floor_id ?? ''}
@@ -319,10 +357,7 @@ export default function LockerPickerPage() {
             hold={m.hold && held ? { ...m.hold, label: held.label, place: held.place } : undefined}
             busy={busy} onReserve={reserve} onRelease={release}
             onPay={() => setNotice({ tone: 'info', text: 'Entwurf: Hier startet die Bezahlung mit SumUp (#69). Die Reservierung bleibt bis zum angezeigten Zeitpunkt bestehen.' })}
-            onExpired={() => {
-                refresh();
-                setNotice({ tone: 'error', text: 'Deine Reservierung ist abgelaufen. Das Fach ist wieder für alle frei – wähle es erneut, falls es noch frei ist.' });
-            }} />
+            onExpired={expire} />
     </Shell>;
 }
 
