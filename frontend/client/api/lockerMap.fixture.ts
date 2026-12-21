@@ -24,7 +24,7 @@ const unitAnchors = [
 const floorSpots = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 1, 2, 3, 4, 5, 8, 9], [8, 9]];
 
 // Spot of the cabinet closest to each room anchor, picked by hand; the real ranking is the server's job.
-// Without that spot on a floor, the floor's first cabinet stands in; full cabinets are skipped.
+// Without that spot on a floor, cabinets rank by weighted plan distance alone; full cabinets are skipped.
 const nearestSpot = [0, 0, 9, 9, 4, 5, 7];
 
 const unitStates: Partial<Record<number, Partial<Record<number, CompartmentStatus>>>> = {
@@ -51,15 +51,14 @@ function planDistance(unit: LockerUnit, x: number, y: number): number {
 
 function roomsForFloor(level: number, labels: string[], floorUnits: LockerUnit[]): MapRoom[] {
     return labels.map((label, index) => {
-        const spotIndex = floorSpots[level].indexOf(nearestSpot[index]);
-        const nearest = floorUnits[Math.max(spotIndex, 0)];
+        const nearest: LockerUnit | undefined = floorUnits[floorSpots[level].indexOf(nearestSpot[index])];
         const [x, y] = roomAnchors[index];
         const others = floorUnits.filter(unit => unit !== nearest)
             .sort((a, b) => planDistance(a, x, y) - planDistance(b, x, y) || a.number - b.number);
         return {
             id: `r${label}`, label, floor_id: `f${level}`, x, y,
             suggestion: null,
-            nearby_unit_ids: [nearest.id, ...others.map(unit => unit.id)],
+            nearby_unit_ids: [...(nearest ? [nearest] : []), ...others].map(unit => unit.id),
         };
     });
 }
