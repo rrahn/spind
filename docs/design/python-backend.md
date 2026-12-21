@@ -81,7 +81,7 @@ development edge; Django's port is not published to the host.
 | Public | `GET /api/v1/health` (checks PostgreSQL) |
 | Authenticated | `GET /api/v1/schools`, `GET /api/v1/inventory/{schoolId}` |
 | Staff | Create schools, school years, floors, classrooms, classes, locker units and lockers through matching collection endpoints |
-| Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` |
+| Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` (the only way to release a year; new years start unreleased) |
 | Staff | `PATCH /api/v1/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
 | Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | `GET /api/v1/pupil-class-options`: classes in selectable school years |
@@ -189,6 +189,24 @@ The released year is the guardian school's year with `booking_enabled` whose
 bookable (overview and holds) until staff withdraw it via the booking-window switch.
 At most one year per school is released at a time: the database enforces it and
 the booking-window switch answers 409 while another year of the school is enabled.
+Each school has a counting system (`School.class_system`, an ID with one backend
+implementation per system in `booking/class_systems/`). It reads, validates and
+promotes the school's class labels; creating a class whose label it cannot read
+answers 422, and a readable label is stored in its canonical form (`07a` becomes
+`7A`). `SchoolClass` exposes `from_label`, `label` and `next_grade`; systems with
+different class structures keep their own representation. `grade_track` uses
+dedicated `Grade` and `Track` value types, with configurable grade ranges and track
+labels. Its default has tracked grades 5-10 (`7A`) and untracked grades 11-12
+(`10A` becomes `11`); grade 12 is final.
+Enabling the switch moves every pupil whose class belongs to the school's preceding
+year (latest `access_starts` before the released year's) into the class one grade up
+in the released year, in the same transaction: `7A` becomes `8A`. Pupils in the final
+grade, with a label the counting system cannot read, or without a matching class in
+the released year keep their old class, cannot book, and come back as
+`unresolved_pupils` in the switch's response
+`{"id", "unresolved_pupils": [{"id", "first_name", "last_name", "class_label"}]}`.
+Enabling again is safe and only moves pupils still in the preceding year; disabling
+changes no class. Holds and bookings keep the class label they were taken with.
 The overview shows one school year as current: the released year, otherwise the
 running one. Releasing a new year therefore moves the previous year's bookings to
 the history (display only; codes stay valid until the access term ends, see ADR

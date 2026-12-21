@@ -1,15 +1,18 @@
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import ModelSchema, NinjaAPI, Schema
 from ninja.errors import HttpError
 from ninja.pagination import paginate
 from ninja.security import django_auth
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
+from .booking.class_systems import class_system
 from .booking.models import (
     Booking,
     ClassGroup,
@@ -32,6 +35,7 @@ from .booking.overview import (
 from .booking.services import (
     acquire_hold,
     database_now,
+    promote_pupils,
     release_hold,
     verified_guardian,
 )
@@ -52,7 +56,6 @@ class YearIn(Schema):
     access_starts: date
     access_ends: date
     booking_opens: datetime
-    booking_enabled: bool = False
     price_cents: int = Field(ge=0)
     currency: str = Field(default="EUR", pattern="^EUR$")
 
@@ -71,7 +74,7 @@ class RoomIn(Schema):
 
 class ClassIn(Schema):
     school_year_id: UUID
-    label: str = Field(min_length=1, max_length=30)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
     classroom_id: UUID
 
 
@@ -294,11 +297,24 @@ class WindowIn(Schema):
     enabled: bool
 
 
-@api.patch("/school-years/{year_id}/booking-window", response=IdOut)
+class UnresolvedPupilOut(Schema):
+    id: UUID
+    first_name: str
+    last_name: str
+    class_label: str = Field(alias="current_class.label")
+
+
+class WindowOut(Schema):
+    id: UUID
+    unresolved_pupils: list[UnresolvedPupilOut]
+
+
+@api.patch("/school-years/{year_id}/booking-window", response=WindowOut)
 def booking_window(request, year_id: UUID, payload: WindowIn):
     staff(request)
     with transaction.atomic():
-        year = get_object_or_404(SchoolYear.objects.select_for_update(), pk=year_id)
+        # NO KEY UPDATE lets foreign-key checks of concurrent placements pass while promotion waits for their pupil.
+        year = get_object_or_404(SchoolYear.objects.select_for_update(no_key=True), pk=year_id)
         get_object_or_404(School.objects.select_for_update(), pk=year.school_id)
         if payload.enabled and SchoolYear.objects.filter(
             school_id=year.school_id, booking_enabled=True,
@@ -306,7 +322,8 @@ def booking_window(request, year_id: UUID, payload: WindowIn):
             raise HttpError(409, "Another school year of this school is already released for booking.")
         year.booking_enabled = payload.enabled
         year.save(update_fields=["booking_enabled"])
-    return year
+        unresolved = promote_pupils(year) if payload.enabled else []
+    return {"id": year.pk, "unresolved_pupils": unresolved}
 
 
 @api.post("/floors", response=IdOut)
@@ -324,17 +341,23 @@ def add_room(request, payload: RoomIn):
 
 
 def check_class_room(year_id, room_id):
-    year = get_object_or_404(SchoolYear, pk=year_id)
+    year = get_object_or_404(SchoolYear.objects.select_related("school"), pk=year_id)
     room = get_object_or_404(Classroom.objects.select_related("floor"), pk=room_id)
     if room.floor.school_id != year.school_id:
         raise HttpError(422, "Class and room must belong to the same school.")
+    return year
 
 
 @api.post("/classes", response=IdOut)
-def add_class(request, payload: ClassIn):
+def add_class(request: HttpRequest, payload: ClassIn) -> ClassGroup:
     staff(request)
-    check_class_room(payload.school_year_id, payload.classroom_id)
-    return create(ClassGroup, payload.model_dump())
+    year = check_class_room(payload.school_year_id, payload.classroom_id)
+    try:
+        label = class_system(year.school).from_label(payload.label).label()
+    except ValueError as error:
+        raise HttpError(422, f"The label does not fit the school's class counting system: {error}") from error
+    # Only canonical labels are stored, so the unique label per year also rejects `07a` next to `7A`.
+    return create(ClassGroup, {**payload.model_dump(), "label": label})
 
 
 class RoomChangeIn(Schema):
@@ -440,10 +463,11 @@ def edit_pupil(request, pupil_id: UUID, payload: PupilIn):
             pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
             pupil.current_class = None
         else:
-            pupil = get_object_or_404(
-                pupils.select_related("school"), pk=pupil_id, guardian=request.user,
-            )
-            pupil.current_class = selectable_class(pupil.school, payload.class_id)
+            # Lock the school before the pupil, in the same order as a release that promotes pupils.
+            school_id = get_object_or_404(Pupil, pk=pupil_id, guardian=request.user).school_id
+            school = School.objects.select_for_update().get(pk=school_id)
+            pupil = get_object_or_404(pupils, pk=pupil_id, guardian=request.user)
+            pupil.current_class = selectable_class(school, payload.class_id)
         pupil.first_name = payload.first_name
         pupil.last_name = payload.last_name
         pupil.save(update_fields=["first_name", "last_name", "current_class"])

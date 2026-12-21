@@ -1,16 +1,26 @@
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor, wait
-from datetime import timedelta
+from datetime import date, timedelta
 from threading import Barrier, Event
 
 import pytest
-from django.db import close_old_connections, connection, transaction
+from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
 
-from locker_tools.web.booking.models import Booking, ClassGroup, Hold, Locker, Placement, Pupil, School, User
+from locker_tools.web.booking.models import (
+    Booking,
+    ClassGroup,
+    Hold,
+    Locker,
+    Placement,
+    Pupil,
+    School,
+    SchoolYear,
+    User,
+)
 from locker_tools.web.booking.services import acquire_hold
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -178,3 +188,109 @@ def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, gu
         executor.submit(block_pupil)
         assert executor.submit(retry).result(timeout=30) != expiring.pk
     assert Hold.objects.get(pk=expiring.pk).status == Hold.Status.EXPIRED
+
+
+class TestReleaseLocking:
+    @pytest.fixture
+    def staff(self, guardian, inventory):
+        guardian.is_staff = True
+        guardian.save()
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+        return guardian
+
+    @pytest.fixture
+    def moving_pupil(self, inventory, guardian):
+        previous = SchoolYear.objects.create(
+            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=400), price_cents=2000,
+        )
+        sixth = ClassGroup.objects.create(school_year=previous, label="6A", classroom=inventory["room"])
+        return Pupil.objects.create(guardian=guardian, school=inventory["school"], first_name="Moving", last_name="Pupil", current_class=sixth)
+
+    @staticmethod
+    def release(user, year):
+        close_old_connections()
+        try:
+            client = Client()
+            client.force_login(user)
+            path = f"/api/v1/school-years/{year.pk}/booking-window"
+            return client.patch(path, data=json.dumps({"enabled": True}), content_type="application/json").status_code
+        finally:
+            connection.close()
+
+    def test_release_does_not_deadlock_with_a_placement_for_a_moving_pupil(self, inventory, staff, moving_pupil):
+        # The placement locks the pupil first; its foreign-key check then needs a key-share lock on the released
+        # year that the release has already locked while it waits for the pupil.
+        pupil_locked, release_waits = Event(), Event()
+
+        def place():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    Pupil.objects.select_for_update().get(pk=moving_pupil.pk)
+                    pupil_locked.set()
+                    release_waits.wait(timeout=10)
+                    time.sleep(0.5)
+                    Placement.objects.create(pupil=moving_pupil, class_group=inventory["group"], school_year=inventory["year"])
+                return "placed"
+            finally:
+                connection.close()
+
+        def release():
+            pupil_locked.wait(timeout=10)
+            release_waits.set()
+            return self.release(staff, inventory["year"])
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            placed, released = executor.submit(place), executor.submit(release)
+            assert (placed.result(timeout=30), released.result(timeout=30)) == ("placed", 200)
+
+    def test_class_edit_waiting_for_the_school_does_not_hold_the_pupil(self, inventory, guardian, moving_pupil):
+        # A release locks the school before the pupils, so a class edit must take the locks in the same order.
+        school_locked, release_school = Event(), Event()
+
+        def lock_school():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    School.objects.select_for_update().get(pk=inventory["school"].pk)
+                    school_locked.set()
+                    release_school.wait(timeout=10)
+            finally:
+                connection.close()
+
+        def edit_class():
+            close_old_connections()
+            try:
+                client = Client()
+                client.force_login(guardian)
+                return client.put(
+                    f"/api/v1/pupils/{moving_pupil.pk}",
+                    data=json.dumps({"first_name": "Moving", "last_name": "Pupil", "class_id": str(inventory["group"].pk)}),
+                    content_type="application/json",
+                ).status_code
+            finally:
+                connection.close()
+
+        def pupil_is_free():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    Pupil.objects.select_for_update(nowait=True).get(pk=moving_pupil.pk)
+                return True
+            except DatabaseError:
+                return False
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            locker = executor.submit(lock_school)
+            assert school_locked.wait(timeout=10)
+            edited = executor.submit(edit_class)
+            time.sleep(0.5)
+            try:
+                free = executor.submit(pupil_is_free).result(timeout=10)
+            finally:
+                release_school.set()
+            assert (free, edited.result(timeout=30)) == (True, 200)
+            locker.result(timeout=10)

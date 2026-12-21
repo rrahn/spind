@@ -478,10 +478,6 @@ def test_only_one_released_year_per_school(client, inventory, guardian):
         return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
 
     assert window(next_year, True).status_code == 409
-    assert post(client, "/api/v1/school-years", {
-        "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
-        "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
-    }).status_code == 409
     assert window(inventory["year"], False).status_code == 200
     assert window(next_year, True).status_code == 200
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -650,3 +646,182 @@ def test_csrf_enforced(guardian, inventory):
         HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
     )
     assert response.status_code == 200
+
+
+class TestPromotionOnRelease:
+    @pytest.fixture
+    def staff_client(self, client, guardian, inventory):
+        guardian.is_staff = True
+        guardian.save()
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+        return client
+
+    @pytest.fixture
+    def previous_year(self, inventory):
+        return SchoolYear.objects.create(
+            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=400), price_cents=2000,
+        )
+
+    @staticmethod
+    def release(client, year, enabled=True):
+        path = f"/api/v1/school-years/{year.pk}/booking-window"
+        return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
+
+    @staticmethod
+    def pupil_in(inventory, group, first_name="Moving"):
+        return Pupil.objects.create(
+            guardian=inventory["pupil"].guardian, school=group.school_year.school if group else inventory["school"],
+            first_name=first_name, last_name="Pupil", current_class=group,
+        )
+
+    def test_pupil_of_the_preceding_year_moves_to_the_next_grade(self, staff_client, inventory, previous_year):
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"]))
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        pupil.refresh_from_db()
+        assert pupil.current_class == inventory["group"]
+
+    def test_pupil_leaving_the_last_tracked_grade_moves_into_the_untracked_grade(self, staff_client, inventory, previous_year):
+        eleventh = ClassGroup.objects.create(school_year=inventory["year"], label="11", classroom=inventory["room"])
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="10A", classroom=inventory["room"]))
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert (response.status_code, response.json()["unresolved_pupils"]) == (200, [])
+        pupil.refresh_from_db()
+        assert pupil.current_class == eleventh
+
+    def test_pupils_without_a_matching_class_keep_their_class_and_are_listed(self, staff_client, inventory, previous_year):
+        final = ClassGroup.objects.create(school_year=previous_year, label="12", classroom=inventory["room"])
+        unconfigured = ClassGroup.objects.create(school_year=previous_year, label="6B", classroom=inventory["room"])
+        unreadable = ClassGroup.objects.create(school_year=previous_year, label="Q1", classroom=inventory["room"])
+        ClassGroup.objects.create(school_year=inventory["year"], label="13", classroom=inventory["room"])
+        classes = [final, unconfigured, unreadable]
+        stuck = [self.pupil_in(inventory, group, name) for group, name in zip(classes, ["Final", "Unconfigured", "Unreadable"])]
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert sorted(response.json()["unresolved_pupils"], key=lambda item: item["class_label"]) == [
+            {"id": str(stuck[0].pk), "first_name": "Final", "last_name": "Pupil", "class_label": "12"},
+            {"id": str(stuck[1].pk), "first_name": "Unconfigured", "last_name": "Pupil", "class_label": "6B"},
+            {"id": str(stuck[2].pk), "first_name": "Unreadable", "last_name": "Pupil", "class_label": "Q1"},
+        ]
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in stuck] == classes
+
+    def test_pupils_outside_the_preceding_year_are_untouched(self, staff_client, inventory, previous_year):
+        older = SchoolYear.objects.create(
+            school=inventory["school"], label="2025/26", access_starts=date(2025, 8, 1), access_ends=date(2026, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=800), price_cents=2000,
+        )
+        ClassGroup.objects.create(school_year=inventory["year"], label="6A", classroom=inventory["room"])
+        other_school = School.objects.create(name="Other school", slug="other-school")
+        other_previous = SchoolYear.objects.create(
+            school=other_school, label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=400), price_cents=2000,
+        )
+        other_room = Classroom.objects.create(floor=Floor.objects.create(school=other_school, label="Ground", level=0), label="1")
+        untouched = [
+            inventory["pupil"],
+            self.pupil_in(inventory, None, "Unknown"),
+            self.pupil_in(inventory, ClassGroup.objects.create(school_year=older, label="5A", classroom=inventory["room"]), "Older"),
+            self.pupil_in(inventory, ClassGroup.objects.create(school_year=other_previous, label="6A", classroom=other_room), "Other"),
+        ]
+        classes = [pupil.current_class for pupil in untouched]
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert response.json()["unresolved_pupils"] == []
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in untouched] == classes
+
+    def test_releasing_again_promotes_only_pupils_still_in_the_preceding_year(self, staff_client, inventory, previous_year):
+        sixth = ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"])
+        ClassGroup.objects.create(school_year=inventory["year"], label="8A", classroom=inventory["room"])
+        early = self.pupil_in(inventory, sixth, "Early")
+        assert self.release(staff_client, inventory["year"]).status_code == 200
+        late = self.pupil_in(inventory, sixth, "Late")
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in (early, late)] == [inventory["group"]] * 2
+
+    def test_withdrawing_the_release_changes_no_class(self, staff_client, inventory, previous_year):
+        sixth = ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"])
+        pupil = self.pupil_in(inventory, sixth)
+
+        response = self.release(staff_client, inventory["year"], enabled=False)
+
+        assert response.status_code == 200
+        assert response.json() == {"id": str(inventory["year"].pk), "unresolved_pupils": []}
+        assert Pupil.objects.get(pk=pupil.pk).current_class == sixth
+
+    def test_promotion_keeps_the_class_recorded_on_earlier_holds(self, staff_client, inventory, previous_year):
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"]))
+        earlier = Hold.objects.create(
+            slot=LockerSlot.objects.create(locker=inventory["locker"], school_year=previous_year), pupil=pupil,
+            school_year=previous_year, class_label="6A", expires_at=timezone.now(), status=Hold.Status.CONSUMED,
+        )
+
+        assert self.release(staff_client, inventory["year"]).status_code == 200
+
+        assert Hold.objects.get(pk=earlier.pk).class_label == "6A"
+
+
+class TestAddClass:
+    @pytest.fixture
+    def staff_client(self, client, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        return client
+
+    @staticmethod
+    def add(client, inventory, label):
+        return post(client, "/api/v1/classes", {
+            "school_year_id": str(inventory["year"].pk), "classroom_id": str(inventory["room"].pk), "label": label,
+        })
+
+    def test_label_of_the_school_counting_system_is_accepted(self, staff_client, inventory):
+        response = self.add(staff_client, inventory, "11")
+
+        assert response.status_code == 200
+        assert ClassGroup.objects.get(pk=response.json()["id"]).label == "11"
+
+    @pytest.mark.parametrize("label", ["Q1", "7 A", "11A"])
+    def test_label_outside_the_school_counting_system_is_rejected(self, staff_client, inventory, label):
+        response = self.add(staff_client, inventory, label)
+
+        assert response.status_code == 422
+        assert not ClassGroup.objects.filter(label=label).exists()
+
+    @pytest.mark.parametrize("label", ["7c", "07C", " 7C "])
+    def test_label_is_stored_in_the_canonical_form(self, staff_client, inventory, label):
+        response = self.add(staff_client, inventory, label)
+
+        assert response.status_code == 200
+        assert ClassGroup.objects.get(pk=response.json()["id"]).label == "7C"
+
+    def test_label_meaning_an_existing_class_of_the_year_is_rejected(self, staff_client, inventory):
+        response = self.add(staff_client, inventory, "07a")
+
+        assert response.status_code == 409
+        assert list(ClassGroup.objects.filter(school_year=inventory["year"]).values_list("label", flat=True)) == ["7A"]
+
+
+class TestAddSchoolYear:
+    def test_a_new_year_is_never_released(self, client, inventory, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+
+        response = post(client, "/api/v1/school-years", {
+            "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
+            "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
+        })
+
+        assert response.status_code == 200
+        assert not SchoolYear.objects.get(pk=response.json()["id"]).booking_enabled
