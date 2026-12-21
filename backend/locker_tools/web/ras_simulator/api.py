@@ -36,9 +36,8 @@ def generate_code(locker_uid: str, key: bytes) -> str:
         SimulatedLock.objects.bulk_create([SimulatedLock(lock_id=locker_uid)], ignore_conflicts=True)
         lock = SimulatedLock.objects.select_for_update().get(pk=locker_uid)
         previous = decrypt(lock.encrypted_code, key, locker_uid) if lock.encrypted_code else None
-        code = previous
-        while code == previous:
-            code = f"{secrets.randbelow(1_000_000):06d}"
+        while (code := f"{secrets.randbelow(1_000_000):06d}") == previous:
+            pass
         lock.encrypted_code = encrypt(code, key, locker_uid)
         lock.version += 1
         lock.save(update_fields=["encrypted_code", "version"])

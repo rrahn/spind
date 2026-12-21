@@ -36,9 +36,13 @@ locker_tools = ["templates/*.j2"]
 
 [dependency-groups]
 dev = [
+    "django-stubs[compatible-mypy]==6.1.3",
+    "mypy==2.4.1",
     "pytest>=8",
     "pytest-django>=4.11,<5",
     "ruff==0.17.8",
+    "types-networkx==3.7.0.20261221",
+    "types-openpyxl==3.1.5.20261220",
 ]
 
 [tool.pytest.ini_options]
@@ -54,3 +58,19 @@ line-length = 120
 extend-select = ["F403"]
 # Django Meta options, migration operations and Ninja schema fields are declarative class attributes, not shared mutable state.
 ignore = ["RUF012"]
+
+[tool.mypy]
+python_version = "3.11"
+plugins = ["mypy_django_plugin.main"]
+packages = ["locker_tools", "tests"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+# django-allauth ships no type information.
+[[tool.mypy.overrides]]
+module = ["allauth.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "locker_tools.web.settings_test"
