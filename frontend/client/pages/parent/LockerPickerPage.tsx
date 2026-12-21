@@ -60,8 +60,7 @@ export default function LockerPickerPage() {
     const selection = useRef(selectedId);
     selection.current = selectedId;
 
-    // keepMap: a failed load leaves the current map in place, e.g. right after a reservation the server already holds.
-    const refresh = useCallback(async (keepMap = false): Promise<LockerMapResult> => {
+    const refresh = useCallback(async (): Promise<LockerMapResult> => {
         lastLoad.current = Date.now();
         const ticket = ++generation.current;
         const next = await getLockerMap(pupilId);
@@ -71,7 +70,8 @@ export default function LockerPickerPage() {
             navigate('/anmelden', { replace: true, state: { from: `/konto/schliessfach/${pupilId}` } satisfies LoginState });
             return next;
         }
-        setResult(current => (keepMap && next.kind !== 'ok' && current?.kind === 'ok' ? current : next));
+        // A failed reload keeps the map on screen: hiding it would also hide an active hold and its controls.
+        setResult(current => (next.kind === 'unavailable' && current?.kind === 'ok' ? current : next));
         if (next.kind === 'ok') {
             const chosen = selection.current && locate(next.map, selection.current);
             if (chosen && chosen.compartment.status !== 'free') {
@@ -221,7 +221,7 @@ export default function LockerPickerPage() {
         if (outcome.kind === 'ok') {
             setSelectedId(undefined);
             setResult(current => (current?.kind === 'ok' ? { kind: 'ok', map: withOwnHold(current.map, outcome.hold) } : current));
-            const fresh = await refresh(true);
+            const fresh = await refresh();
             const reserved = `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 30 Minuten ab.`;
             setNotice(fresh.kind === 'ok'
                 ? { tone: 'info', text: reserved }
