@@ -181,7 +181,8 @@ Parent-facing React routes: `/registrieren` (signup), `/registrieren/bestaetigen
 (code entry and resend), `/anmelden` (sign in) and `/konto` (signed-in overview in
 design B: own children, current and past bookings, and whether management has
 released a school year for booking; the header account menu holds page links and
-Abmelden; redirects to `/anmelden` without a session). A child can be booked for
+Abmelden; redirects to `/anmelden` without a session) and
+`/konto/schliessfach/:pupilId` (the [locker picker](locker-picker.md) draft). A child can be booked for
 the released year only when its current class belongs to that year and it has no
 active booking. Bookings show the class label they were booked with.
 The released year is the guardian school's year with `booking_enabled` whose

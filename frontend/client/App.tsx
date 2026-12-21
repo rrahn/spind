@@ -7,6 +7,7 @@ import RegisterPage from './pages/parent/RegisterPage';
 import VerifyEmailPage from './pages/parent/VerifyEmailPage';
 import AccountPage from './pages/parent/AccountPage';
 import LoginPage from './pages/parent/LoginPage';
+import LockerPickerPage from './pages/parent/LockerPickerPage';
 
 const router = createBrowserRouter([  // This is the router configuration
   { path: "/", element: <Navigate to="/konto" replace />, errorElement: <ErrorPage /> },
@@ -14,6 +15,7 @@ const router = createBrowserRouter([  // This is the router configuration
   { path: "/registrieren/bestaetigen", element: <VerifyEmailPage />, errorElement: <ErrorPage /> },
   { path: "/anmelden", element: <LoginPage />, errorElement: <ErrorPage /> },
   { path: "/konto", element: <AccountPage />, errorElement: <ErrorPage /> },
+  { path: "/konto/schliessfach/:pupilId", element: <LockerPickerPage />, errorElement: <ErrorPage /> },
 ], {
   // basename: "/Schliessfaecher", // This is the base URL of the app.
 });
