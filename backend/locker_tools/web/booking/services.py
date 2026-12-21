@@ -1,27 +1,35 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import cast
+from uuid import UUID
 
 from allauth.account.models import EmailAddress
 from django.db import connection, transaction
+from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from .class_systems import class_system
-from .models import Booking, ClassGroup, Hold, Locker, LockerSlot, Pupil, SchoolYear
+from .class_systems import SchoolClass, class_system
+from .models import Booking, ClassGroup, Hold, Locker, LockerSlot, Pupil, SchoolYear, User
 
 
-def verified_guardian(request):
+def verified_guardian(request: HttpRequest) -> None:
+    if not request.user.is_authenticated:
+        raise HttpError(403, "Verify your email before accessing pupil or booking operations.")
     if not EmailAddress.objects.filter(user=request.user, email__iexact=request.user.email, verified=True).exists():
         raise HttpError(403, "Verify your email before accessing pupil or booking operations.")
 
 
-def database_now():
+def database_now() -> datetime:
     with connection.cursor() as cursor:
         cursor.execute("SELECT clock_timestamp()")
-        return cursor.fetchone()[0]
+        row = cursor.fetchone()
+        if row is None:
+            raise RuntimeError("The database did not return its current time.")
+        return cast(datetime, row[0])
 
 
 @transaction.atomic
-def acquire_hold(user, pupil_id, locker_id):
+def acquire_hold(user: User, pupil_id: UUID, locker_id: UUID) -> Hold:
     """Hold a locker in the released school year for a pupil whose current class belongs to that year."""
     pupil = get_object_or_404(Pupil, pk=pupil_id, guardian=user)
     # NO KEY UPDATE still serialises hold operations per year but lets concurrent foreign-key checks on the year pass.
@@ -60,7 +68,7 @@ def acquire_hold(user, pupil_id, locker_id):
 
 
 @transaction.atomic
-def release_hold(user, hold_id):
+def release_hold(user: User, hold_id: UUID) -> Hold:
     hold = get_object_or_404(Hold.objects.select_related("slot"), pk=hold_id, pupil__guardian=user)
     SchoolYear.objects.select_for_update().get(pk=hold.slot.school_year_id)
     hold = Hold.objects.select_for_update().get(pk=hold.pk)
@@ -72,31 +80,35 @@ def release_hold(user, hold_id):
     return hold
 
 
-def next_grade_label(system, label):
+def next_grade_label(system: type[SchoolClass], label: str) -> str | None:
     """Return the label one grade up in ``system``, or None for the final grade or an unreadable label."""
     try:
-        promoted = system.parse(label).next_grade()
+        promoted = system.from_label(label).next_grade()
     except ValueError:
         return None
     return promoted.label() if promoted else None
 
 
-def promote_pupils(year):
+def promote_pupils(year: SchoolYear) -> list[Pupil]:
     """Move pupils of the school year preceding ``year`` into the matching class of the next grade in ``year``.
 
     Returns the pupils left in their old class: final grade, a label the school's counting system cannot read,
     or no matching class in ``year``.
     """
-    preceding = SchoolYear.objects.filter(
-        school_id=year.school_id, access_starts__lt=year.access_starts,
+    preceding: SchoolYear | None = SchoolYear.objects.filter(
+        school_id=year.school_id, access_starts__lt=year.access_starts
     ).order_by("-access_starts").first()
     if preceding is None:
         return []
     system = class_system(year.school)
     targets = {group.label: group for group in ClassGroup.objects.filter(school_year=year)}
-    unresolved = []
+    unresolved: list[Pupil] = []
     for pupil in Pupil.objects.select_for_update(of=("self",)).select_related("current_class").filter(current_class__school_year=preceding):
-        target = targets.get(next_grade_label(system, pupil.current_class.label))
+        current_class: ClassGroup | None = pupil.current_class
+        if current_class is None:
+            continue
+        target_label = next_grade_label(system, current_class.label)
+        target = targets.get(target_label) if target_label is not None else None
         if target is None:
             unresolved.append(pupil)
             continue

@@ -192,8 +192,12 @@ the booking-window switch answers 409 while another year of the school is enable
 Each school has a counting system (`School.class_system`, an ID with one backend
 implementation per system in `booking/class_systems/`). It reads, validates and
 promotes the school's class labels; creating a class whose label it cannot read
-answers 422, and a readable label is stored in its canonical form (`07a` becomes `7A`). The only system so far, `grade_track`, has tracked grades 5-10 (`7A`)
-and untracked grades 11-12 (`10A` becomes `11`); grade 12 is final.
+answers 422, and a readable label is stored in its canonical form (`07a` becomes
+`7A`). `SchoolClass` exposes `from_label`, `label` and `next_grade`; systems with
+different class structures keep their own representation. `grade_track` uses
+dedicated `Grade` and `Track` value types, with configurable grade ranges and track
+labels. Its default has tracked grades 5-10 (`7A`) and untracked grades 11-12
+(`10A` becomes `11`); grade 12 is final.
 Enabling the switch moves every pupil whose class belongs to the school's preceding
 year (latest `access_starts` before the released year's) into the class one grade up
 in the released year, in the same transaction: `7A` becomes `8A`. Pupils in the final

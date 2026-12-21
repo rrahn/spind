@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Self
 
 
 class SchoolClass(ABC):
@@ -6,33 +7,13 @@ class SchoolClass(ABC):
 
     @classmethod
     @abstractmethod
-    def parse(cls, label):
-        """Return the class written as ``label``; raise ``ValueError`` if the counting system cannot read it."""
-
-    @property
-    @abstractmethod
-    def grade(self):
-        """The year of schooling, e.g. ``7`` in ``7A``."""
-
-    @grade.setter
-    @abstractmethod
-    def grade(self, value):
-        """Move the class to another grade (repeat or skip); raise ``ValueError`` and keep the class if invalid."""
-
-    @property
-    @abstractmethod
-    def track(self):
-        """The track within a grade, e.g. ``A`` in ``7A``; empty if the grade has none."""
-
-    @track.setter
-    @abstractmethod
-    def track(self, value):
-        """Switch the track; raise ``ValueError`` and keep the class if invalid."""
+    def from_label(cls, label: str) -> Self:
+        """Return the class represented by ``label``, or raise ``ValueError`` if it cannot be read."""
 
     @abstractmethod
-    def label(self):
+    def label(self) -> str:
         """Return the class as written in the school, e.g. ``7A``."""
 
     @abstractmethod
-    def next_grade(self):
+    def next_grade(self) -> Self | None:
         """Return the class one grade up, or ``None`` after the final grade."""

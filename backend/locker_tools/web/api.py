@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
+from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import ModelSchema, NinjaAPI, Schema
@@ -348,11 +349,11 @@ def check_class_room(year_id, room_id):
 
 
 @api.post("/classes", response=IdOut)
-def add_class(request, payload: ClassIn):
+def add_class(request: HttpRequest, payload: ClassIn) -> ClassGroup:
     staff(request)
     year = check_class_room(payload.school_year_id, payload.classroom_id)
     try:
-        label = class_system(year.school).parse(payload.label).label()
+        label = class_system(year.school).from_label(payload.label).label()
     except ValueError as error:
         raise HttpError(422, f"The label does not fit the school's class counting system: {error}") from error
     # Only canonical labels are stored, so the unique label per year also rejects `07a` next to `7A`.
