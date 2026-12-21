@@ -218,7 +218,7 @@ test.describe('guardian picks a locker', () => {
         await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
         await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
 
-        await expect(page.getByRole('alert')).toContainText('Die Verfügbarkeit der anderen Fächer konnte nicht aktualisiert werden');
+        await expect(page.getByRole('alert')).toContainText('Die Verfügbarkeit der Fächer konnte nicht aktualisiert werden');
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
     });
@@ -243,5 +243,47 @@ test.describe('guardian picks a locker', () => {
         await expect.poll(() => failedLoads).toBeGreaterThan(0);
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
+    });
+
+    test('frees the locker on screen after a release even when the map cannot be reloaded, and offers to reload', async ({ page }) => {
+        const expires = new Date(Date.now() + 30 * 60000).toISOString();
+        let failing = false;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => (
+            failing ? route.fulfill({ status: 503 }) : route.fulfill({ json: withHold(demoLockerMap(), 'l101-7', expires) })
+        ));
+        await page.route('**/api/v1/holds/*/release', route => route.fulfill({ json: {} }));
+        await page.goto('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+
+        failing = true;
+        await page.getByRole('button', { name: 'Reservierung aufheben' }).click();
+
+        await expect(page.getByRole('alert')).toContainText('Die Reservierung ist aufgehoben');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeHidden();
+        await page.getByRole('button', { name: /^1\. OG/ }).click();
+        await expect(page.getByRole('button', { name: 'Fach 101-07, frei' })).toBeEnabled();
+
+        failing = false;
+        await page.getByRole('button', { name: 'Neu laden' }).click();
+        await expect(page.getByRole('alert')).toBeHidden();
+    });
+
+    test('unlocks the picker when the reservation expires even if the map cannot be reloaded', async ({ page }) => {
+        await page.clock.install();
+        const expires = new Date(Date.now() + 60000).toISOString();
+        let failing = false;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => (
+            failing ? route.fulfill({ status: 503 }) : route.fulfill({ json: withHold(demoLockerMap(), 'l101-7', expires) })
+        ));
+        await page.goto('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+
+        failing = true;
+        await page.clock.fastForward(75000);
+
+        await expect(page.getByRole('alert')).toContainText('Deine Reservierung ist abgelaufen');
+        await expect(page.getByRole('alert')).toContainText('konnte nicht aktualisiert werden');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Neu laden' })).toBeVisible();
     });
 });
