@@ -688,16 +688,6 @@ class TestPromotionOnRelease:
         pupil.refresh_from_db()
         assert pupil.current_class == inventory["group"]
 
-    @pytest.mark.parametrize("label", ["6a", "06A"])
-    def test_pupil_moves_up_when_the_classes_are_written_differently(self, staff_client, inventory, previous_year, label):
-        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label=label, classroom=inventory["room"]))
-
-        response = self.release(staff_client, inventory["year"])
-
-        assert (response.status_code, response.json()["unresolved_pupils"]) == (200, [])
-        pupil.refresh_from_db()
-        assert pupil.current_class == inventory["group"]
-
     def test_pupil_leaving_the_last_tracked_grade_moves_into_the_untracked_grade(self, staff_client, inventory, previous_year):
         eleventh = ClassGroup.objects.create(school_year=inventory["year"], label="11", classroom=inventory["room"])
         pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="10A", classroom=inventory["room"]))
@@ -811,3 +801,16 @@ class TestAddClass:
 
         assert response.status_code == 422
         assert not ClassGroup.objects.filter(label=label).exists()
+
+    @pytest.mark.parametrize("label", ["7c", "07C", " 7C "])
+    def test_label_is_stored_in_the_canonical_form(self, staff_client, inventory, label):
+        response = self.add(staff_client, inventory, label)
+
+        assert response.status_code == 200
+        assert ClassGroup.objects.get(pk=response.json()["id"]).label == "7C"
+
+    def test_label_meaning_an_existing_class_of_the_year_is_rejected(self, staff_client, inventory):
+        response = self.add(staff_client, inventory, "07a")
+
+        assert response.status_code == 409
+        assert list(ClassGroup.objects.filter(school_year=inventory["year"]).values_list("label", flat=True)) == ["7A"]

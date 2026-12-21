@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
@@ -8,7 +9,7 @@ from ninja import ModelSchema, NinjaAPI, Schema
 from ninja.errors import HttpError
 from ninja.pagination import paginate
 from ninja.security import django_auth
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from .booking.class_systems import class_system
 from .booking.models import (
@@ -73,7 +74,7 @@ class RoomIn(Schema):
 
 class ClassIn(Schema):
     school_year_id: UUID
-    label: str = Field(min_length=1, max_length=30)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
     classroom_id: UUID
 
 
@@ -352,10 +353,11 @@ def add_class(request, payload: ClassIn):
     staff(request)
     year = check_class_room(payload.school_year_id, payload.classroom_id)
     try:
-        class_system(year.school).parse(payload.label)
+        label = class_system(year.school).parse(payload.label).label()
     except ValueError as error:
         raise HttpError(422, f"The label does not fit the school's class counting system: {error}") from error
-    return create(ClassGroup, payload.model_dump())
+    # Only canonical labels are stored, so the unique label per year also rejects `07a` next to `7A`.
+    return create(ClassGroup, {**payload.model_dump(), "label": label})
 
 
 class RoomChangeIn(Schema):
