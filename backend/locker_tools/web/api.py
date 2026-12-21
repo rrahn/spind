@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
@@ -13,6 +13,7 @@ from ninja.security import django_auth
 from pydantic import Field, StringConstraints
 
 from .booking.class_systems import class_system
+from .booking.locker_map import locker_map
 from .booking.models import (
     Booking,
     ClassGroup,
@@ -157,6 +158,68 @@ class BookingOut(IdOut):
     status: str
     amount_cents: int
     currency: str
+
+
+class MapYearOut(IdOut):
+    label: str
+    price_cents: int
+    currency: str
+
+
+class MapPupilOut(IdOut):
+    first_name: str
+    class_label: str
+
+
+class MapFloorOut(IdOut):
+    label: str
+    level: int
+    plan: str
+
+
+class MapSuggestionOut(Schema):
+    unit_id: UUID
+    locker_id: UUID
+    crossed_floor: bool
+
+
+class MapRoomOut(IdOut):
+    label: str
+    floor_id: UUID
+    x: int
+    y: int
+    # Free compartment to preselect for this room (closest on its floor, else the nearest floor).
+    suggestion: MapSuggestionOut | None
+    # Units on the room's floor, closest first.
+    nearby_unit_ids: list[UUID]
+
+
+class MapCompartmentOut(IdOut):
+    compartment: int
+    status: Literal["free", "taken", "out_of_service", "held_by_pupil"]
+
+
+class MapUnitOut(IdOut):
+    floor_id: UUID
+    number: int
+    x: int
+    y: int
+    compartments: list[MapCompartmentOut]
+
+
+class MapHoldOut(IdOut):
+    locker_id: UUID
+    expires_at: datetime
+
+
+class LockerMapOut(Schema):
+    school_year: MapYearOut
+    pupil: MapPupilOut
+    classroom_id: UUID
+    floors: list[MapFloorOut]
+    rooms: list[MapRoomOut]
+    units: list[MapUnitOut]
+    hold: MapHoldOut | None
 
 
 class TicketOut(IdOut):
@@ -461,6 +524,12 @@ def edit_pupil(request, pupil_id: UUID, payload: PupilIn):
         pupil.last_name = payload.last_name
         pupil.save(update_fields=["first_name", "last_name", "current_class"])
         return pupil
+
+
+@api.get("/pupils/{pupil_id}/locker-map", response=LockerMapOut)
+def pupil_locker_map(request, pupil_id: UUID):
+    verified_guardian(request)
+    return locker_map(request.user, pupil_id)
 
 
 @api.post("/holds", response=HoldOut)
