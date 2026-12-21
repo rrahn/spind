@@ -18,7 +18,7 @@ The database decides who gets a locker: `POST /api/v1/holds` locks the school ye
 
 ## Floor plans and school-specific layouts
 
-Each floor references its own static plan image through `Floor.plan`. The picker displays the image at its natural aspect ratio and places room and locker buttons over it. The buttons are HTML controls, not clickable rectangles baked into the artwork or SVG element IDs.
+Each floor references its own static plan image through `Floor.image_path`, which the locker map serves as `plan`. The picker displays the image at its natural aspect ratio and places room and locker buttons over it. The buttons are HTML controls, not clickable rectangles baked into the artwork or SVG element IDs.
 
 Room anchors (`Classroom.map_x` and `map_y`) and locker anchors (`LockerUnit.x` and `y`) are stored separately from the artwork, normalized to the 0–10,000 range in each axis. A zero coordinate means that the location has not been annotated, so no button is drawn. This keeps school-specific maps independent: supply an image for each floor, then record that floor's room and locker anchor positions. The seeded HWO plans (EG to 3. OG) use the supplied legacy raster artwork and plausible room numbers. Every floor shares the EG room placement. The school has 30 cabinets of 12 compartments (3 × 4): the EG and 1. OG use all ten spots (eight in pairs along the top corridor, two at the bottom-left stairs), the 2. OG leaves out the rightmost corridor pair, and the 3. OG has only the stairs pair. Cabinet numbers are floor × 100 + n, shown with three digits (001–010, 101–110, 201–208, 301–302), so a floor can gain a cabinet without renumbering the others; they are demonstration data, not a finished school-map editor or verified room survey.
 
