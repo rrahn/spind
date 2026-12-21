@@ -178,4 +178,48 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: /^1\. OG/ })).toHaveAttribute('aria-pressed', 'true');
         await expect(page.getByRole('button', { name: 'Schließfach reservieren' })).toBeDisabled();
     });
+
+    test('does not blame another family when the locker went out of service meanwhile', async ({ page }) => {
+        let map = demoLockerMap();
+        await serveMap(page, () => map);
+        await page.route('**/api/v1/holds', async route => {
+            map = {
+                ...map,
+                units: map.units.map(unit => ({
+                    ...unit,
+                    compartments: unit.compartments.map(c => (c.id === 'l101-7' ? { ...c, status: 'out_of_service' as const } : c)),
+                })),
+            };
+            await route.fulfill({ status: 409, json: { detail: 'This locker is not available.' } });
+        });
+        await page.goto('/konto/schliessfach/p1');
+
+        await page.getByRole('button', { name: /^1\. OG/ }).click();
+        await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
+        await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
+
+        await expect(page.getByRole('alert')).toContainText('Fach 101-07 ist gerade nicht verfügbar');
+        await expect(page.getByRole('alert')).not.toContainText('jemand anderem');
+    });
+
+    test('keeps the reservation on screen when the map cannot be refreshed afterwards', async ({ page }) => {
+        const expires = new Date(Date.now() + 30 * 60000).toISOString();
+        let reserved = false;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => (
+            reserved ? route.fulfill({ status: 503 }) : route.fulfill({ json: demoLockerMap() })
+        ));
+        await page.route('**/api/v1/holds', async route => {
+            reserved = true;
+            await route.fulfill({ json: { id: 'h1', locker_id: 'l101-7', expires_at: expires } });
+        });
+        await page.goto('/konto/schliessfach/p1');
+
+        await page.getByRole('button', { name: /^1\. OG/ }).click();
+        await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
+        await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
+
+        await expect(page.getByRole('alert')).toContainText('Die Verfügbarkeit der anderen Fächer konnte nicht aktualisiert werden');
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
+    });
 });
