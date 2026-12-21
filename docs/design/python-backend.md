@@ -196,7 +196,8 @@ answers 422. The only system so far, `grade_track`, has tracked grades 5-10 (`7A
 and untracked grades 11-12 (`10A` becomes `11`); grade 12 is final.
 Enabling the switch moves every pupil whose class belongs to the school's preceding
 year (latest `access_starts` before the released year's) into the class one grade up
-in the released year, in the same transaction: `7A` becomes `8A`. Pupils in the final
+in the released year, in the same transaction: `7A` becomes `8A`. Classes are matched
+by the counting system's canonical label, so `6a` also finds a class written `7A`. Pupils in the final
 grade, with a label the counting system cannot read, or without a matching class in
 the released year keep their old class, cannot book, and come back as
 `unresolved_pupils` in the switch's response

@@ -93,7 +93,13 @@ def promote_pupils(year):
     if preceding is None:
         return []
     system = class_system(year.school)
-    targets = {group.label: group for group in ClassGroup.objects.filter(school_year=year)}
+    # Match by the canonical label so ``6a`` finds a class written ``7A``.
+    targets = {}
+    for group in ClassGroup.objects.filter(school_year=year):
+        try:
+            targets[system.parse(group.label).label()] = group
+        except ValueError:
+            continue
     unresolved = []
     for pupil in Pupil.objects.select_for_update(of=("self",)).select_related("current_class").filter(current_class__school_year=preceding):
         target = targets.get(next_grade_label(system, pupil.current_class.label))

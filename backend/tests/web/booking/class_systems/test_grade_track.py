@@ -4,9 +4,13 @@ from locker_tools.web.booking.class_systems.grade_track import GradeTrackClass
 
 
 class TestGradeTrackClass:
-    @pytest.mark.parametrize(("label", "promoted"), [("7A", "8A"), ("5n", "6n"), ("9N", "10N"), ("10A", "11"), ("11", "12")])
+    @pytest.mark.parametrize(("label", "promoted"), [("7A", "8A"), ("9N", "10N"), ("10A", "11"), ("11", "12")])
     def test_next_grade_moves_up_one_grade(self, label, promoted):
         assert GradeTrackClass.parse(label).next_grade().label() == promoted
+
+    @pytest.mark.parametrize(("label", "canonical"), [("7a", "7A"), ("07A", "7A"), ("011", "11")])
+    def test_labels_written_differently_read_as_the_same_class(self, label, canonical):
+        assert GradeTrackClass.parse(label).label() == canonical
 
     def test_final_grade_has_no_next_grade(self):
         assert GradeTrackClass.parse("12").next_grade() is None

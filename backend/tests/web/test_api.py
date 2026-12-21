@@ -688,6 +688,16 @@ class TestPromotionOnRelease:
         pupil.refresh_from_db()
         assert pupil.current_class == inventory["group"]
 
+    @pytest.mark.parametrize("label", ["6a", "06A"])
+    def test_pupil_moves_up_when_the_classes_are_written_differently(self, staff_client, inventory, previous_year, label):
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label=label, classroom=inventory["room"]))
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert (response.status_code, response.json()["unresolved_pupils"]) == (200, [])
+        pupil.refresh_from_db()
+        assert pupil.current_class == inventory["group"]
+
     def test_pupil_leaving_the_last_tracked_grade_moves_into_the_untracked_grade(self, staff_client, inventory, previous_year):
         eleventh = ClassGroup.objects.create(school_year=inventory["year"], label="11", classroom=inventory["room"])
         pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="10A", classroom=inventory["room"]))

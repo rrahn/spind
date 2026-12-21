@@ -12,6 +12,7 @@ class GradeTrackClass(SchoolClass):
     LABEL = re.compile(r"(\d+)([A-Za-z]*)")
 
     def __init__(self, grade, track=""):
+        track = track.upper()
         self._check(grade, track)
         self._grade = grade
         self._track = track
@@ -50,6 +51,7 @@ class GradeTrackClass(SchoolClass):
 
     @track.setter
     def track(self, value):
+        value = value.upper()
         self._check(self._grade, value)
         self._track = value
 
