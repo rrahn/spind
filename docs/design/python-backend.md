@@ -81,7 +81,7 @@ development edge; Django's port is not published to the host.
 | Public | `GET /api/v1/health` (checks PostgreSQL) |
 | Authenticated | `GET /api/v1/schools`, `GET /api/v1/inventory/{schoolId}` |
 | Staff | Create schools, school years, floors, classrooms, classes, locker units and lockers through matching collection endpoints |
-| Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` |
+| Staff | `PATCH /api/v1/school-years/{id}/booking-window` with `{"enabled": true/false}` (the only way to release a year; new years start unreleased) |
 | Staff | `PATCH /api/v1/classes/{id}/classroom` with `{"classroom_id": "UUID"}` |
 | Staff | `PATCH /api/v1/lockers/{id}/condition` with `{"serviceable": true/false}` |
 | Verified guardian | `GET /api/v1/pupil-class-options`: classes in selectable school years |

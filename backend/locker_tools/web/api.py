@@ -55,7 +55,6 @@ class YearIn(Schema):
     access_starts: date
     access_ends: date
     booking_opens: datetime
-    booking_enabled: bool = False
     price_cents: int = Field(ge=0)
     currency: str = Field(default="EUR", pattern="^EUR$")
 

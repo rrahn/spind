@@ -478,10 +478,6 @@ def test_only_one_released_year_per_school(client, inventory, guardian):
         return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
 
     assert window(next_year, True).status_code == 409
-    assert post(client, "/api/v1/school-years", {
-        "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
-        "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
-    }).status_code == 409
     assert window(inventory["year"], False).status_code == 200
     assert window(next_year, True).status_code == 200
     with pytest.raises(IntegrityError), transaction.atomic():
@@ -814,3 +810,18 @@ class TestAddClass:
 
         assert response.status_code == 409
         assert list(ClassGroup.objects.filter(school_year=inventory["year"]).values_list("label", flat=True)) == ["7A"]
+
+
+class TestAddSchoolYear:
+    def test_a_new_year_is_never_released(self, client, inventory, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+
+        response = post(client, "/api/v1/school-years", {
+            "school_id": str(inventory["school"].pk), "label": "2029/30", "access_starts": "2029-08-01",
+            "access_ends": "2030-08-01", "booking_opens": timezone.now().isoformat(), "booking_enabled": True, "price_cents": 2000,
+        })
+
+        assert response.status_code == 200
+        assert not SchoolYear.objects.get(pk=response.json()["id"]).booking_enabled
