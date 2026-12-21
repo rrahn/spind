@@ -650,3 +650,113 @@ def test_csrf_enforced(guardian, inventory):
         HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value,
     )
     assert response.status_code == 200
+
+
+class TestPromotionOnRelease:
+    @pytest.fixture
+    def staff_client(self, client, guardian, inventory):
+        guardian.is_staff = True
+        guardian.save()
+        SchoolYear.objects.filter(pk=inventory["year"].pk).update(booking_enabled=False)
+        return client
+
+    @pytest.fixture
+    def previous_year(self, inventory):
+        return SchoolYear.objects.create(
+            school=inventory["school"], label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=400), price_cents=2000,
+        )
+
+    @staticmethod
+    def release(client, year, enabled=True):
+        path = f"/api/v1/school-years/{year.pk}/booking-window"
+        return client.patch(path, data=json.dumps({"enabled": enabled}), content_type="application/json")
+
+    @staticmethod
+    def pupil_in(inventory, group, first_name="Moving"):
+        return Pupil.objects.create(
+            guardian=inventory["pupil"].guardian, school=group.school_year.school if group else inventory["school"],
+            first_name=first_name, last_name="Pupil", current_class=group,
+        )
+
+    def test_pupil_of_the_preceding_year_moves_to_the_next_grade(self, staff_client, inventory, previous_year):
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"]))
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        pupil.refresh_from_db()
+        assert pupil.current_class == inventory["group"]
+
+    def test_pupils_without_a_matching_class_keep_their_class_and_are_listed(self, staff_client, inventory, previous_year):
+        upper = ClassGroup.objects.create(school_year=previous_year, label="Q1", classroom=inventory["room"])
+        unconfigured = ClassGroup.objects.create(school_year=previous_year, label="6B", classroom=inventory["room"])
+        stuck = [self.pupil_in(inventory, upper, "Upper"), self.pupil_in(inventory, unconfigured, "Unconfigured")]
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert sorted(response.json()["unresolved_pupils"], key=lambda item: item["class_label"]) == [
+            {"id": str(stuck[1].pk), "first_name": "Unconfigured", "last_name": "Pupil", "class_label": "6B"},
+            {"id": str(stuck[0].pk), "first_name": "Upper", "last_name": "Pupil", "class_label": "Q1"},
+        ]
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in stuck] == [upper, unconfigured]
+
+    def test_pupils_outside_the_preceding_year_are_untouched(self, staff_client, inventory, previous_year):
+        older = SchoolYear.objects.create(
+            school=inventory["school"], label="2025/26", access_starts=date(2025, 8, 1), access_ends=date(2026, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=800), price_cents=2000,
+        )
+        ClassGroup.objects.create(school_year=inventory["year"], label="6A", classroom=inventory["room"])
+        other_school = School.objects.create(name="Other school", slug="other-school")
+        other_previous = SchoolYear.objects.create(
+            school=other_school, label="2026/27", access_starts=date(2026, 8, 1), access_ends=date(2027, 8, 1),
+            booking_opens=timezone.now() - timedelta(days=400), price_cents=2000,
+        )
+        other_room = Classroom.objects.create(floor=Floor.objects.create(school=other_school, label="Ground", level=0), label="1")
+        untouched = [
+            inventory["pupil"],
+            self.pupil_in(inventory, None, "Unknown"),
+            self.pupil_in(inventory, ClassGroup.objects.create(school_year=older, label="5A", classroom=inventory["room"]), "Older"),
+            self.pupil_in(inventory, ClassGroup.objects.create(school_year=other_previous, label="6A", classroom=other_room), "Other"),
+        ]
+        classes = [pupil.current_class for pupil in untouched]
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert response.json()["unresolved_pupils"] == []
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in untouched] == classes
+
+    def test_releasing_again_promotes_only_pupils_still_in_the_preceding_year(self, staff_client, inventory, previous_year):
+        sixth = ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"])
+        ClassGroup.objects.create(school_year=inventory["year"], label="8A", classroom=inventory["room"])
+        early = self.pupil_in(inventory, sixth, "Early")
+        assert self.release(staff_client, inventory["year"]).status_code == 200
+        late = self.pupil_in(inventory, sixth, "Late")
+
+        response = self.release(staff_client, inventory["year"])
+
+        assert response.status_code == 200
+        assert [Pupil.objects.get(pk=pupil.pk).current_class for pupil in (early, late)] == [inventory["group"]] * 2
+
+    def test_withdrawing_the_release_changes_no_class(self, staff_client, inventory, previous_year):
+        sixth = ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"])
+        pupil = self.pupil_in(inventory, sixth)
+
+        response = self.release(staff_client, inventory["year"], enabled=False)
+
+        assert response.status_code == 200
+        assert response.json() == {"id": str(inventory["year"].pk), "unresolved_pupils": []}
+        assert Pupil.objects.get(pk=pupil.pk).current_class == sixth
+
+    def test_promotion_keeps_the_class_recorded_on_earlier_holds(self, staff_client, inventory, previous_year):
+        pupil = self.pupil_in(inventory, ClassGroup.objects.create(school_year=previous_year, label="6A", classroom=inventory["room"]))
+        earlier = Hold.objects.create(
+            slot=LockerSlot.objects.create(locker=inventory["locker"], school_year=previous_year), pupil=pupil,
+            school_year=previous_year, class_label="6A", expires_at=timezone.now(), status=Hold.Status.CONSUMED,
+        )
+
+        assert self.release(staff_client, inventory["year"]).status_code == 200
+
+        assert Hold.objects.get(pk=earlier.pk).class_label == "6A"

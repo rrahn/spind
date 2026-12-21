@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from allauth.account.models import EmailAddress
@@ -5,7 +6,7 @@ from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
-from .models import Booking, Hold, Locker, LockerSlot, Pupil, SchoolYear
+from .models import Booking, ClassGroup, Hold, Locker, LockerSlot, Pupil, SchoolYear
 
 
 def verified_guardian(request):
@@ -69,3 +70,33 @@ def release_hold(user, hold_id):
         hold.status = Hold.Status.EXPIRED if hold.expires_at <= database_now() else Hold.Status.RELEASED
         hold.save(update_fields=["status"])
     return hold
+
+
+GRADE_LABEL = re.compile(r"(\d+)(.*)")
+
+
+def next_grade_label(label):
+    match = GRADE_LABEL.fullmatch(label)
+    return f"{int(match[1]) + 1}{match[2]}" if match else None
+
+
+def promote_pupils(year):
+    """Move pupils of the school year preceding ``year`` into the matching class of the next grade in ``year``.
+
+    Returns the pupils left in their old class because ``year`` has no matching class.
+    """
+    preceding = SchoolYear.objects.filter(
+        school_id=year.school_id, access_starts__lt=year.access_starts,
+    ).order_by("-access_starts").first()
+    if preceding is None:
+        return []
+    targets = {group.label: group for group in ClassGroup.objects.filter(school_year=year)}
+    unresolved = []
+    for pupil in Pupil.objects.select_for_update(of=("self",)).select_related("current_class").filter(current_class__school_year=preceding):
+        target = targets.get(next_grade_label(pupil.current_class.label))
+        if target is None:
+            unresolved.append(pupil)
+            continue
+        pupil.current_class = target
+        pupil.save(update_fields=["current_class"])
+    return unresolved

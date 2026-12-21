@@ -32,6 +32,7 @@ from .booking.overview import (
 from .booking.services import (
     acquire_hold,
     database_now,
+    promote_pupils,
     release_hold,
     verified_guardian,
 )
@@ -294,7 +295,19 @@ class WindowIn(Schema):
     enabled: bool
 
 
-@api.patch("/school-years/{year_id}/booking-window", response=IdOut)
+class UnresolvedPupilOut(Schema):
+    id: UUID
+    first_name: str
+    last_name: str
+    class_label: str = Field(alias="current_class.label")
+
+
+class WindowOut(Schema):
+    id: UUID
+    unresolved_pupils: list[UnresolvedPupilOut]
+
+
+@api.patch("/school-years/{year_id}/booking-window", response=WindowOut)
 def booking_window(request, year_id: UUID, payload: WindowIn):
     staff(request)
     with transaction.atomic():
@@ -306,7 +319,8 @@ def booking_window(request, year_id: UUID, payload: WindowIn):
             raise HttpError(409, "Another school year of this school is already released for booking.")
         year.booking_enabled = payload.enabled
         year.save(update_fields=["booking_enabled"])
-    return year
+        unresolved = promote_pupils(year) if payload.enabled else []
+    return {"id": year.pk, "unresolved_pupils": unresolved}
 
 
 @api.post("/floors", response=IdOut)

@@ -189,6 +189,14 @@ The released year is the guardian school's year with `booking_enabled` whose
 bookable (overview and holds) until staff withdraw it via the booking-window switch.
 At most one year per school is released at a time: the database enforces it and
 the booking-window switch answers 409 while another year of the school is enabled.
+Enabling the switch moves every pupil whose class belongs to the school's preceding
+year (latest `access_starts` before the released year's) into the next grade's class
+of the released year, in the same transaction: `7A` becomes `8A`. Pupils without a
+matching class (for example `Q1`, or a class staff have not created yet) keep their
+old class, cannot book, and come back as `unresolved_pupils` in the switch's response
+`{"id", "unresolved_pupils": [{"id", "first_name", "last_name", "class_label"}]}`.
+Enabling again is safe and only moves pupils still in the preceding year; disabling
+changes no class. Holds and bookings keep the class label they were taken with.
 The overview shows one school year as current: the released year, otherwise the
 running one. Releasing a new year therefore moves the previous year's bookings to
 the history (display only; codes stay valid until the access term ends, see ADR
