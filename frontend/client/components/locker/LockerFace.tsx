@@ -55,7 +55,7 @@ export default function LockerFace({ unit, floorName, selectedId, lostId, locked
                 if (selected) classes.push('lp-door-selected');
                 if (compartment.id === lostId) classes.push('lp-door-lost');
                 return <button key={compartment.id} type="button" className={classes.join(' ')}
-                    disabled={!selectable && !selected} aria-pressed={selected}
+                    disabled={!selectable} aria-pressed={selected}
                     aria-label={`Fach ${label}, ${selected ? 'ausgewählt' : STATUS_TEXT[compartment.status]}`}
                     onClick={() => onSelect(compartment)}>
                     <span className="lp-door-number">{compartment.compartment}</span>
