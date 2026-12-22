@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -7,9 +7,9 @@ from django.core.exceptions import ImproperlyConfigured
 from locker_tools.web.booking.payments import (
     CheckoutState,
     CheckoutStatus,
+    ClosedFakeCheckout,
     FakePaymentProvider,
     ProviderCheckout,
-    UnknownFakeCheckout,
     payment_provider,
 )
 
@@ -71,9 +71,70 @@ class TestFakeCheckoutState:
 
         assert provider.get_checkout("fake-forgotten").status == CheckoutStatus.EXPIRED
         assert provider.get_checkout("fake-forgotten").reference == "forgotten"
-        with pytest.raises(UnknownFakeCheckout):
+        with pytest.raises(ClosedFakeCheckout):
             provider.settle("fake-forgotten", CheckoutStatus.PAID)
 
+
+
+class TestFakeCheckoutClosing:
+    """Like a provider checkout, a fake one closes for good once paid or expired, and expires at its deadline."""
+
+    @staticmethod
+    def created(provider: FakePaymentProvider, reference: str, valid_for: timedelta = timedelta(hours=1)) -> ProviderCheckout:
+        return provider.create_checkout(
+            reference, 2350, "EUR", valid_until=datetime.now(UTC) + valid_for, description="Schließfach",
+            redirect_url="https://spind.example.invalid/konto", return_url=None,
+        )
+
+    def test_failed_checkout_can_still_be_paid(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "closing-1")
+        provider.settle(checkout.checkout_id, CheckoutStatus.FAILED)
+
+        provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
+
+    @pytest.mark.parametrize(("first", "then"), [
+        (CheckoutStatus.PAID, CheckoutStatus.EXPIRED),
+        (CheckoutStatus.PAID, CheckoutStatus.FAILED),
+        (CheckoutStatus.EXPIRED, CheckoutStatus.PAID),
+    ])
+    def test_closed_checkout_keeps_its_outcome(self, first: CheckoutStatus, then: CheckoutStatus) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, f"closing-{first}-{then}")
+        provider.settle(checkout.checkout_id, first)
+
+        with pytest.raises(ClosedFakeCheckout):
+            provider.settle(checkout.checkout_id, then)
+
+        assert provider.get_checkout(checkout.checkout_id).status == first
+
+    def test_repeating_the_outcome_is_harmless(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "closing-repeat")
+        provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
+
+    def test_unpaid_checkout_expires_at_its_deadline_and_cannot_be_paid_after_it(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "closing-late", valid_for=-timedelta(seconds=1))
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.EXPIRED
+        with pytest.raises(ClosedFakeCheckout):
+            provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+    def test_payment_before_the_deadline_stays_paid_after_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "closing-in-time", valid_for=timedelta(seconds=30))
+        provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        monkeypatch.setattr("locker_tools.web.booking.payments.fake.now", lambda: datetime.now(UTC) + timedelta(minutes=1))
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
 
 class TestPaymentProviderSelection:
     def test_fake_provider_uses_the_frontend_url(self, settings: Any) -> None:

@@ -1,2 +1,2 @@
-class UnknownFakeCheckout(LookupError):
-    """The fake provider has no such checkout, for example because the backend restarted since it was created."""
+class ClosedFakeCheckout(LookupError):
+    """The fake checkout is paid, expired or forgotten, so its outcome can no longer change."""

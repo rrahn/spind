@@ -36,9 +36,9 @@ from .booking.overview import (
 )
 from .booking.payments import (
     CheckoutStatus,
+    ClosedFakeCheckout,
     FakePaymentProvider,
     ProviderUnavailable,
-    UnknownFakeCheckout,
     check_payment,
     payment_provider,
     start_checkout,
@@ -617,8 +617,8 @@ def fake_payment_outcome(request, attempt_id: UUID, payload: FakePaymentOutcomeI
         raise HttpError(404, "Not Found")
     try:
         provider.settle(attempt.provider_reference, CheckoutStatus(payload.outcome))
-    except UnknownFakeCheckout:
-        raise HttpError(409, "This test payment is no longer known. Reserve the locker again.") from None
+    except ClosedFakeCheckout:
+        raise HttpError(409, "This test payment is already paid or has expired and can no longer change.") from None
     return Status(204, None)
 
 

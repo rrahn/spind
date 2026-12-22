@@ -160,7 +160,7 @@ as a duplicate, looks it up by that reference.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
-expired, and cannot be released (409).
+expired, cannot be released (409), and its locker cannot be taken out of service.
 
 `POST /api/v1/payment-attempts/{id}/check` resolves an attempt; 404 for another
 guardian's attempt. The provider is asked outside any database transaction and
@@ -183,10 +183,11 @@ asking the provider, so repeated checks converge on one booking.
 calls: checkout id `fake-<reference>` and URL
 `{LOCKER_FRONTEND_URL}/konto/testzahlung/<reference>`.
 Fake checkouts live in process memory and are forgotten on restart; a forgotten
-one reads as expired. `POST /api/v1/test-payments/{id}/outcome` with
-`{"outcome": "paid" | "failed" | "expired"}` plays the guardian's payment for an
-own attempt (204), 409 if its checkout was forgotten; the endpoint is 404 unless
-the fake provider is configured.
+one reads as expired. Like a provider checkout, a fake one expires unpaid at the
+hold deadline and stays paid or expired for good. `POST /api/v1/test-payments/{id}/outcome`
+with `{"outcome": "paid" | "failed" | "expired"}` plays the guardian's payment for
+an own attempt (204), 409 once its checkout is paid, expired or forgotten; the
+endpoint is 404 unless the fake provider is configured.
 
 ### Authentication and agents
 
