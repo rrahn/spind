@@ -12,5 +12,18 @@ export default [
   ...tseslint.configs.recommended,
   { files: ["**/*.jsx"], languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } },
   ...fixupConfigRules(pluginReactConfig),
+  {
+    // Fixtures are test and demo data; the app bundle must never import them.
+    files: ["client/**"],
+    ignores: ["client/**/*.test.mts", "client/**/*.stories.tsx", "client/**/*.fixture.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["**/*.fixture", "**/*.fixture.ts"],
+          message: "Fixtures are test and demo data: import them only from tests, stories and browser specs.",
+        }],
+      }],
+    },
+  },
   { files: ["webpack.config.js"], languageOptions: { sourceType: "commonjs" }, rules: { "@typescript-eslint/no-require-imports": "off", "@typescript-eslint/no-var-requires": "off" } },
 ];
