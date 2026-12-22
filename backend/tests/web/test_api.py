@@ -17,6 +17,7 @@ from locker_tools.web.booking.models import (
     Hold,
     Locker,
     LockerSlot,
+    PaymentAttempt,
     Pupil,
     School,
     SchoolYear,
@@ -494,6 +495,13 @@ class TestLockerConditionWithHold:
         assert self.set_serviceable(staff_client, inventory, False).status_code == 200
         inventory["locker"].refresh_from_db()
         assert not inventory["locker"].serviceable
+
+    def test_locker_past_its_hold_deadline_with_an_open_payment_stays_in_service(self, staff_client, inventory):
+        hold = self.hold_on(inventory, expires_in=-timedelta(seconds=1))
+        PaymentAttempt.objects.create(hold=hold, provider="fake", amount_cents=2000, currency="EUR", status="pending")
+        assert self.set_serviceable(staff_client, inventory, False).status_code == 409
+        inventory["locker"].refresh_from_db()
+        assert inventory["locker"].serviceable
 
     @pytest.mark.parametrize("status", [Hold.Status.RELEASED, Hold.Status.EXPIRED, Hold.Status.CONSUMED])
     def test_locker_whose_hold_ended_can_be_taken_out_of_service(self, staff_client, inventory, status):

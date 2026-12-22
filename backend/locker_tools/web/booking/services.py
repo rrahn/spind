@@ -4,6 +4,7 @@ from uuid import UUID
 
 from allauth.account.models import EmailAddress
 from django.db import connection, transaction
+from django.db.models import Q
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
@@ -30,8 +31,10 @@ def database_now() -> datetime:
 
 
 def locker_is_held(locker: Locker, now: datetime) -> bool:
-    """Whether a hold in any school year still locks `locker` at `now`."""
-    return Hold.objects.filter(slot__locker=locker, status=Hold.Status.ACTIVE, expires_at__gt=now).exists()
+    """Whether a hold in any school year still locks `locker` at `now`: before its deadline or while its payment is open."""
+    return Hold.objects.filter(
+        Q(expires_at__gt=now) | hold_has_open_attempt(), slot__locker=locker, status=Hold.Status.ACTIVE,
+    ).exists()
 
 
 @transaction.atomic
