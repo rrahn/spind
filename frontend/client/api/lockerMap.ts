@@ -89,10 +89,37 @@ export async function reserveLocker(pupilId: string, lockerId: string): Promise<
     }
 }
 
-export async function releaseHold(holdId: string): Promise<boolean> {
+// 'payment-in-progress' (409): a checkout was started for this hold, so it keeps the locker until the payment resolves.
+export type ReleaseResult = 'released' | 'payment-in-progress' | 'failed';
+
+export async function releaseHold(holdId: string): Promise<ReleaseResult> {
     try {
-        return (await post(`/api/v1/holds/${encodeURIComponent(holdId)}/release`, {})).ok;
+        const response = await post(`/api/v1/holds/${encodeURIComponent(holdId)}/release`, {});
+        if (response.ok) return 'released';
+        return response.status === 409 ? 'payment-in-progress' : 'failed';
     } catch {
-        return false;
+        return 'failed';
+    }
+}
+
+// 'hold-gone' (409): the hold expired or is no longer active. 'provider-unavailable' (503) is retryable:
+// the next call resumes the same payment attempt.
+export type CheckoutResult =
+    | { kind: 'ok'; checkoutUrl: string }
+    | { kind: 'signed-out' }
+    | { kind: 'hold-gone' }
+    | { kind: 'provider-unavailable' }
+    | { kind: 'failed' };
+
+export async function startCheckout(holdId: string): Promise<CheckoutResult> {
+    try {
+        const response = await post(`/api/v1/holds/${encodeURIComponent(holdId)}/checkout`, {});
+        if (response.ok) return { kind: 'ok', checkoutUrl: (await response.json()).checkout_url };
+        if (response.status === 401) return { kind: 'signed-out' };
+        if (response.status === 409) return { kind: 'hold-gone' };
+        if (response.status === 503) return { kind: 'provider-unavailable' };
+        return { kind: 'failed' };
+    } catch {
+        return { kind: 'failed' };
     }
 }
