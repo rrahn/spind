@@ -160,6 +160,75 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Fach 101-10, frei' })).toBeDisabled();
     });
 
+    test('reviews an active reservation and returns to the picker without losing it', async ({ page }) => {
+        let map = demoLockerMap();
+        await serveMap(page, () => map);
+        await page.route('**/api/v1/holds', async route => {
+            const expires = new Date(Date.now() + 30 * 60000).toISOString();
+            map = withHold(map, 'l101-7', expires);
+            await route.fulfill({ json: { id: 'h1', locker_id: 'l101-7', expires_at: expires } });
+        });
+        await page.goto('/konto/schliessfach/p1');
+
+        await page.getByRole('button', { name: /^1\. OG/ }).click();
+        await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
+        await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
+        await page.getByRole('button', { name: 'Weiter zur Bezahlung' }).click();
+
+        await expect(page).toHaveURL('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+        await expect(page.getByText('Jonas', { exact: true })).toBeVisible();
+        await expect(page.getByText('101-07', { exact: true })).toBeVisible();
+        await expect(page.getByText('1. Obergeschoss', { exact: true })).toBeVisible();
+        await expect(page.getByText('Schuljahr 2027/28', { exact: true })).toBeVisible();
+        await expect(page.getByText(/20,00/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Bezahlung folgt in einem nächsten Schritt' })).toBeDisabled();
+
+        await page.getByRole('link', { name: 'Zurück zur Fächerauswahl' }).click();
+
+        await expect(page).toHaveURL('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+    });
+
+    test('sends the guardian to the overview when booking is unavailable', async ({ page }) => {
+        await page.route('**/api/v1/pupils/p1/locker-map', route => route.fulfill({
+            status: 409, json: { detail: 'Booking is closed for this school year.' },
+        }));
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+
+        await expect(page.getByRole('alert')).toHaveText('Für dieses Kind ist derzeit keine Schließfachbuchung möglich.');
+        await expect(page.getByRole('main').getByRole('link', { name: 'Zur Übersicht' })).toHaveAttribute('href', '/konto');
+    });
+
+    test('stops showing an active reservation summary when the hold expires', async ({ page }) => {
+        await page.clock.install();
+        const expires = new Date(Date.now() + 60000).toISOString();
+        let map = withHold(demoLockerMap(), 'l101-7', expires);
+        await serveMap(page, () => map);
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+
+        map = demoLockerMap();
+        await page.clock.fastForward(75000);
+
+        await expect(page.getByRole('alert')).toContainText('Es gibt keine aktive Reservierung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeHidden();
+    });
+
+    test('checks for a released hold when the guardian returns to the summary tab', async ({ page }) => {
+        const expires = new Date(Date.now() + 30 * 60000).toISOString();
+        let map = withHold(demoLockerMap(), 'l101-7', expires);
+        await serveMap(page, () => map);
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+
+        map = demoLockerMap();
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+        await expect(page.getByRole('alert')).toContainText('Es gibt keine aktive Reservierung');
+    });
+
     test('tells the guardian when someone else reserved the locker first and keeps them on the floor', async ({ page }) => {
         let map = demoLockerMap();
         await serveMap(page, () => map);

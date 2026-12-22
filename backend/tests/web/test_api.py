@@ -452,6 +452,34 @@ def test_staff_inventory_creation_and_management(client, inventory, guardian):
     assert not inventory["locker"].serviceable
 
 
+class TestVendorLockIdentifier:
+    def test_duplicate_nonempty_vendor_lock_ids_are_rejected(self, client, inventory, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        first = post(client, "/api/v1/lockers", {
+            "unit_id": str(inventory["unit"].pk), "compartment": 2, "vendor_lock_id": "eurolock-123",
+        })
+        duplicate = post(client, "/api/v1/lockers", {
+            "unit_id": str(inventory["unit"].pk), "compartment": 3, "vendor_lock_id": "eurolock-123",
+        })
+
+        assert first.status_code == 200
+        assert duplicate.status_code == 409
+
+    def test_multiple_lockers_may_have_no_vendor_lock_id(self, client, inventory, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        first = post(client, "/api/v1/lockers", {
+            "unit_id": str(inventory["unit"].pk), "compartment": 2,
+        })
+        second = post(client, "/api/v1/lockers", {
+            "unit_id": str(inventory["unit"].pk), "compartment": 3,
+        })
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+
+
 def test_staff_year_validation(client, inventory, guardian):
     guardian.is_staff = True
     guardian.save()
