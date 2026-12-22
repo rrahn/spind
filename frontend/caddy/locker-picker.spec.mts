@@ -182,13 +182,29 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByText('1. Obergeschoss', { exact: true })).toBeVisible();
         await expect(page.getByText('Schuljahr 2027/28', { exact: true })).toBeVisible();
         await expect(page.getByText(/20,00/)).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Bezahlung folgt in einem nächsten Schritt' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Bezahlen' })).toBeEnabled();
 
         await page.getByRole('link', { name: 'Zurück zur Fächerauswahl' }).click();
 
         await expect(page).toHaveURL('/konto/schliessfach/p1');
         await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+    });
+
+    test('starts the checkout from the summary and follows the checkout link', async ({ page }) => {
+        const map = withHold(demoLockerMap(), 'l101-7', new Date(Date.now() + 30 * 60000).toISOString());
+        await serveMap(page, () => map);
+        const checkouts: string[] = [];
+        await page.route('**/api/v1/holds/h1/checkout', async route => {
+            checkouts.push(route.request().method());
+            await route.fulfill({ json: { id: 'a1', status: 'pending', checkout_url: '/konto/testzahlung/a1', expires_at: map.hold?.expires_at } });
+        });
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+
+        await page.getByRole('button', { name: 'Bezahlen' }).click();
+
+        await expect(page).toHaveURL('/konto/testzahlung/a1');
+        expect(checkouts).toEqual(['POST']);
     });
 
     test('sends the guardian to the overview when booking is unavailable', async ({ page }) => {
