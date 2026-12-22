@@ -37,7 +37,7 @@ class TestFakeCheckoutState:
     @staticmethod
     def created(provider: FakePaymentProvider, reference: str) -> ProviderCheckout:
         return provider.create_checkout(
-            reference, 2350, "EUR", valid_until=datetime(2027, 1, 1, tzinfo=UTC), description="Schließfach",
+            reference, 2350, "EUR", valid_until=datetime.now(UTC) + timedelta(hours=1), description="Schließfach",
             redirect_url="https://spind.example.invalid/konto", return_url=None,
         )
 
