@@ -4,7 +4,14 @@ from typing import Any
 import pytest
 from django.core.exceptions import ImproperlyConfigured
 
-from locker_tools.web.booking.payments import FakePaymentProvider, ProviderCheckout, payment_provider
+from locker_tools.web.booking.payments import (
+    CheckoutState,
+    CheckoutStatus,
+    FakePaymentProvider,
+    ProviderCheckout,
+    UnknownFakeCheckout,
+    payment_provider,
+)
 
 
 class TestFakePaymentProvider:
@@ -24,6 +31,48 @@ class TestFakePaymentProvider:
 
         assert created == [expected, expected]
         assert provider.find_checkout_by_reference("ref-1") == expected
+
+
+class TestFakeCheckoutState:
+    @staticmethod
+    def created(provider: FakePaymentProvider, reference: str) -> ProviderCheckout:
+        return provider.create_checkout(
+            reference, 2350, "EUR", valid_until=datetime(2027, 1, 1, tzinfo=UTC), description="Schließfach",
+            redirect_url="https://spind.example.invalid/konto", return_url=None,
+        )
+
+    def test_new_checkout_is_pending_with_the_amount_it_was_created_for(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "state-ref-1")
+
+        assert provider.get_checkout(checkout.checkout_id) == CheckoutState(
+            checkout_id=checkout.checkout_id, reference="state-ref-1", status=CheckoutStatus.PENDING,
+            amount_cents=2350, currency="EUR",
+        )
+
+    def test_settled_outcome_is_seen_by_another_provider_instance(self) -> None:
+        checkout = self.created(FakePaymentProvider("https://spind.example.invalid"), "state-ref-2")
+
+        FakePaymentProvider("https://spind.example.invalid").settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        assert FakePaymentProvider("https://other.example.invalid").get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
+
+    def test_creating_a_settled_checkout_again_keeps_its_outcome(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "state-ref-3")
+        provider.settle(checkout.checkout_id, CheckoutStatus.FAILED)
+
+        self.created(provider, "state-ref-3")
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.FAILED
+
+    def test_forgotten_checkout_reads_as_expired_and_cannot_be_settled(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+
+        assert provider.get_checkout("fake-forgotten").status == CheckoutStatus.EXPIRED
+        assert provider.get_checkout("fake-forgotten").reference == "forgotten"
+        with pytest.raises(UnknownFakeCheckout):
+            provider.settle("fake-forgotten", CheckoutStatus.PAID)
 
 
 class TestPaymentProviderSelection:

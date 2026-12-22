@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Protocol
 
 from .checkout import ProviderCheckout
+from .checkout_state import CheckoutState
 
 
 class PaymentProvider(Protocol):
@@ -19,3 +20,5 @@ class PaymentProvider(Protocol):
     ) -> ProviderCheckout: ...
 
     def find_checkout_by_reference(self, reference: str) -> ProviderCheckout | None: ...
+
+    def get_checkout(self, checkout_id: str) -> CheckoutState: ...
