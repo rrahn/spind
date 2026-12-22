@@ -31,7 +31,17 @@ def check_attempt(attempt: PaymentAttempt, provider: PaymentProvider) -> Checked
         return resolved(attempt)
     if attempt.provider_reference is None:
         return CheckedPayment(attempt, PaymentOutcome.PENDING)
-    state = provider.get_checkout(attempt.provider_reference)
+    return apply(attempt, attempt.provider_reference, provider.get_checkout(attempt.provider_reference))
+
+
+def apply(attempt: PaymentAttempt, checkout_id: str, state: CheckoutState) -> CheckedPayment:
+    """Apply the provider's answer about ``checkout_id``; an answer about any other checkout changes nothing."""
+    if (state.checkout_id, state.reference) != (checkout_id, str(attempt.pk)):
+        logger.error(
+            "Provider answered about checkout %s (reference %s) instead of %s for payment attempt %s; nothing changed.",
+            state.checkout_id, state.reference, checkout_id, attempt.pk,
+        )
+        return CheckedPayment(attempt, PaymentOutcome.PENDING)
     if state.status == CheckoutStatus.PAID:
         return confirm(attempt, state)
     if state.status == CheckoutStatus.EXPIRED:
@@ -54,11 +64,10 @@ def confirm(attempt: PaymentAttempt, state: CheckoutState) -> CheckedPayment:
     A paid checkout that cannot become this booking is a defect, never a business case: the hold reserves the
     locker and the pupil exclusively. It is logged and left open, so the next check retries it.
     """
-    if (state.reference, state.amount_cents, state.currency) != (str(attempt.pk), attempt.amount_cents, attempt.currency):
+    if (state.amount_cents, state.currency) != (attempt.amount_cents, attempt.currency):
         logger.error(
-            "Paid checkout %s does not match payment attempt %s (reference %s, %s %s instead of %s %s); no booking.",
-            state.checkout_id, attempt.pk, state.reference, state.amount_cents, state.currency,
-            attempt.amount_cents, attempt.currency,
+            "Paid checkout %s does not match payment attempt %s (%s %s instead of %s %s); no booking.",
+            state.checkout_id, attempt.pk, state.amount_cents, state.currency, attempt.amount_cents, attempt.currency,
         )
         return CheckedPayment(attempt, PaymentOutcome.PENDING)
     # Same lock order as holding, releasing and starting a checkout: the school year, then the hold.

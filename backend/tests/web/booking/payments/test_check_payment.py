@@ -134,6 +134,7 @@ class TestUnconfirmablePayment:
         {"amount_cents": 1999},
         {"currency": "USD"},
         {"reference": "another-attempt"},
+        {"checkout_id": "another-checkout"},
     ])
     def test_mismatching_paid_checkout_books_nothing_and_stays_open(
         self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: CheckoutReader,
@@ -146,6 +147,22 @@ class TestUnconfirmablePayment:
 
         assert response.json()["status"] == "pending"
         assert not Booking.objects.exists()
+        attempt.refresh_from_db()
+        hold.refresh_from_db()
+        assert (attempt.status, hold.status) == ("pending", "active")
+        assert str(attempt.pk) in caplog.text
+
+    @pytest.mark.parametrize("changes", [{"reference": "another-attempt"}, {"checkout_id": "another-checkout"}])
+    def test_expired_answer_for_another_checkout_closes_nothing(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: CheckoutReader,
+        caplog: pytest.LogCaptureFixture, changes: dict[str, Any],
+    ) -> None:
+        reader.state = state(attempt, CheckoutStatus.EXPIRED, **changes)
+
+        with caplog.at_level(logging.ERROR):
+            response = check(client, attempt)
+
+        assert response.json()["status"] == "pending"
         attempt.refresh_from_db()
         hold.refresh_from_db()
         assert (attempt.status, hold.status) == ("pending", "active")
