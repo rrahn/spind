@@ -15,11 +15,13 @@ from locker_tools.web.booking.models import (
     ClassGroup,
     Hold,
     Locker,
+    PaymentAttempt,
     Pupil,
     School,
     SchoolYear,
     User,
 )
+from locker_tools.web.booking.payments import CheckoutState, CheckoutStatus, PaymentOutcome, check_payment
 from locker_tools.web.booking.services import acquire_hold
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -153,6 +155,39 @@ def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, gu
         executor.submit(block_pupil)
         assert executor.submit(retry).result(timeout=30) != expiring.pk
     assert Hold.objects.get(pk=expiring.pk).status == Hold.Status.EXPIRED
+
+
+class TestPaymentCheckLocking:
+    def test_concurrent_checks_of_a_paid_checkout_create_one_booking(self, inventory, guardian, monkeypatch):
+        hold = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
+        attempt = PaymentAttempt.objects.create(
+            hold=hold, provider="fake", amount_cents=2000, currency="EUR", status="pending", provider_reference="paid-checkout",
+        )
+        paid = CheckoutState(
+            checkout_id="paid-checkout", reference=str(attempt.pk), status=CheckoutStatus.PAID, amount_cents=2000, currency="EUR",
+        )
+
+        class PaidProvider:
+            name = "paid"
+
+            def get_checkout(self, checkout_id):
+                return paid
+
+        barrier = Barrier(4)
+
+        def check(_):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return check_payment(guardian, attempt.pk, PaidProvider()).outcome
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            outcomes = list(executor.map(check, range(4)))
+
+        assert outcomes == [PaymentOutcome.BOOKED] * 4
+        assert Booking.objects.filter(hold=hold, status="confirmed").count() == 1
 
 
 class TestReleaseLocking:

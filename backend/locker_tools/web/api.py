@@ -6,7 +6,7 @@ from django.db import IntegrityError, connection, transaction
 from django.http import HttpRequest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from ninja import ModelSchema, NinjaAPI, Schema
+from ninja import ModelSchema, NinjaAPI, Schema, Status
 from ninja.errors import HttpError
 from ninja.pagination import paginate
 from ninja.security import django_auth
@@ -22,6 +22,7 @@ from .booking.models import (
     Hold,
     Locker,
     LockerUnit,
+    PaymentAttempt,
     Pupil,
     School,
     SchoolYear,
@@ -33,7 +34,15 @@ from .booking.overview import (
     guardian_school,
     selectable_school_years,
 )
-from .booking.payments import payment_provider, start_checkout
+from .booking.payments import (
+    CheckoutStatus,
+    FakePaymentProvider,
+    ProviderUnavailable,
+    UnknownFakeCheckout,
+    check_payment,
+    payment_provider,
+    start_checkout,
+)
 from .booking.services import (
     acquire_hold,
     database_now,
@@ -160,6 +169,16 @@ class CheckoutOut(IdOut):
     status: str
     checkout_url: str
     expires_at: datetime
+
+
+class PaymentCheckOut(IdOut):
+    status: str
+    checkout_url: str
+    booking_id: UUID | None
+
+
+class FakePaymentOutcomeIn(Schema):
+    outcome: Literal["paid", "failed", "expired"]
 
 
 class BookingOut(IdOut):
@@ -571,6 +590,36 @@ def checkout(request, hold_id: UUID):
     verified_guardian(request)
     attempt, hold = start_checkout(request.user, hold_id, payment_provider())
     return {"id": attempt.pk, "status": attempt.status, "checkout_url": attempt.checkout_url, "expires_at": hold.expires_at}
+
+
+@api.post("/payment-attempts/{attempt_id}/check", response=PaymentCheckOut)
+def check_payment_attempt(request, attempt_id: UUID):
+    verified_guardian(request)
+    try:
+        checked = check_payment(request.user, attempt_id, payment_provider())
+    except ProviderUnavailable:
+        raise HttpError(503, "The payment service is not available right now. Please try again in a moment.") from None
+    return {
+        "id": checked.attempt.pk, "status": checked.outcome, "checkout_url": checked.attempt.checkout_url,
+        "booking_id": checked.booking.pk if checked.booking else None,
+    }
+
+
+@api.post("/test-payments/{attempt_id}/outcome", response={204: None})
+def fake_payment_outcome(request, attempt_id: UUID, payload: FakePaymentOutcomeIn):
+    """Plays the guardian paying on the test payment page; only exists while the fake provider is configured."""
+    verified_guardian(request)
+    provider = payment_provider()
+    if not isinstance(provider, FakePaymentProvider):
+        raise HttpError(404, "Not Found")
+    attempt = get_object_or_404(PaymentAttempt, pk=attempt_id, hold__pupil__guardian=request.user)
+    if attempt.provider_reference is None:
+        raise HttpError(404, "Not Found")
+    try:
+        provider.settle(attempt.provider_reference, CheckoutStatus(payload.outcome))
+    except UnknownFakeCheckout:
+        raise HttpError(409, "This test payment is no longer known. Reserve the locker again.") from None
+    return Status(204, None)
 
 
 @api.get("/bookings", response=list[BookingOut])

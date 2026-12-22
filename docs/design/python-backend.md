@@ -86,6 +86,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | `PUT /api/v1/pupils/{id}` with `{"first_name", "last_name", "class_id": "UUID" or null}`: replace the pupil's name and current class in one transaction; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
 | Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
+| Verified guardian | `POST /api/v1/payment-attempts/{id}/check`: ask the provider about an own payment attempt and apply a definite outcome; returns the attempt `id`, `status` (`booked`, `pending`, `failed` or `closed`), `checkout_url` and `booking_id` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
 | Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
@@ -159,12 +160,33 @@ as a duplicate, looks it up by that reference.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
-expired, and cannot be released (409). Resolving attempts comes with payment
-confirmation.
+expired, and cannot be released (409).
+
+`POST /api/v1/payment-attempts/{id}/check` resolves an attempt; 404 for another
+guardian's attempt. The provider is asked outside any database transaction and
+its answer applied in one transaction under the same locks as holding and
+releasing:
+
+| Provider says | Result | Local change |
+|---|---|---|
+| paid, reference/amount/currency match | `booked` | booking confirmed, attempt `succeeded`, hold `consumed` |
+| paid, but mismatching or booking invalid | `pending` | none; error logged, the next check retries |
+| failed | `failed` | none; the guardian may retry at the same `checkout_url` |
+| expired | `closed` | attempt `failed`, hold `expired` after its deadline, otherwise `released` |
+| pending, or no checkout created yet | `pending` | none |
+| no answer | 503 | none |
+
+An attempt already `succeeded` or `failed` answers from the database without
+asking the provider, so repeated checks converge on one booking.
 
 `PAYMENT_PROVIDER` selects the provider. The only option, `fake`, makes no network
 calls: checkout id `fake-<reference>` and URL
 `{LOCKER_FRONTEND_URL}/konto/testzahlung/<reference>`.
+Fake checkouts live in process memory and are forgotten on restart; a forgotten
+one reads as expired. `POST /api/v1/test-payments/{id}/outcome` with
+`{"outcome": "paid" | "failed" | "expired"}` plays the guardian's payment for an
+own attempt (204), 409 if its checkout was forgotten; the endpoint is 404 unless
+the fake provider is configured.
 
 ### Authentication and agents
 
@@ -298,8 +320,9 @@ credentials.
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
   (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- The SumUp provider, webhooks, refunds, late-payment recovery and a paid booking
-  confirmation service; checkout runs against the fake provider only. There is no
+- The SumUp provider, webhooks, refunds, releasing a hold with an open attempt
+  and reconciling attempts nobody checks; checkout runs against the fake provider
+  only. Bookings are created only by a verified payment check; there is no
   create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
