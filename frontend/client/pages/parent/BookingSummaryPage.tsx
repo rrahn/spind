@@ -20,10 +20,12 @@ function Shell({ children }: { children: React.ReactNode }) {
     </div>;
 }
 
-function Failure({ message, pupilId }: { message: string; pupilId: string }) {
+function Failure({ message, pupilId }: { message: string; pupilId?: string }) {
     return <Shell>
         <p role="alert" className="pp-notice pp-notice-error">{message}</p>
-        <Link className="pp-primary" to={`/konto/schliessfach/${pupilId}`}>Zur Fächerauswahl</Link>
+        {pupilId
+            ? <Link className="pp-primary" to={`/konto/schliessfach/${pupilId}`}>Zur Fächerauswahl</Link>
+            : <Link className="pp-primary" to="/konto">Zur Übersicht</Link>}
     </Shell>;
 }
 
@@ -63,11 +65,12 @@ export default function BookingSummaryPage() {
     }, [navigate, pupilId]);
 
     if (!result) return <Shell><p className="lp-loading">Reservierung wird geladen …</p></Shell>;
+    if (result.kind === 'closed') {
+        return <Failure message="Für dieses Kind ist derzeit keine Schließfachbuchung möglich." />;
+    }
     if (result.kind !== 'ok') {
         const text = result.kind === 'not-found'
             ? 'Dieses Kind wurde nicht gefunden.'
-            : result.kind === 'closed'
-                ? 'Diese Reservierung ist nicht mehr aktiv. Bitte wähle erneut ein Fach.'
             : 'Die Reservierung konnte nicht geladen werden. Bitte versuche es erneut.';
         return <Failure message={text} pupilId={pupilId} />;
     }

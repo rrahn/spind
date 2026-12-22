@@ -191,6 +191,16 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
     });
 
+    test('sends the guardian to the overview when booking is unavailable', async ({ page }) => {
+        await page.route('**/api/v1/pupils/p1/locker-map', route => route.fulfill({
+            status: 409, json: { detail: 'Booking is closed for this school year.' },
+        }));
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+
+        await expect(page.getByRole('alert')).toHaveText('Für dieses Kind ist derzeit keine Schließfachbuchung möglich.');
+        await expect(page.getByRole('main').getByRole('link', { name: 'Zur Übersicht' })).toHaveAttribute('href', '/konto');
+    });
+
     test('tells the guardian when someone else reserved the locker first and keeps them on the floor', async ({ page }) => {
         let map = demoLockerMap();
         await serveMap(page, () => map);
