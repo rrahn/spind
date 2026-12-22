@@ -7,7 +7,7 @@
     "test": "jest",
     "test:edge": "python3 caddy/smoke_test.py",
     "test:browser": "playwright test caddy --browser=chromium",
-    "test:client": "node --test client/api/*.test.mts",
+    "test:client": "node --test 'client/**/*.test.mts'",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
     "dev": "yarn run storybook & yarn run dev:app",
