@@ -1,7 +1,7 @@
 // Guardian portal data from the Django Ninja API, reached same-origin via the Caddy edge.
 
 export type Child = { id: string; first_name: string; last_name: string; class_id: string | null; class_label: string | null; classroom: string | null; can_book: boolean };
-export type BookingStatus = 'confirmed' | 'cancelled' | 'ended';
+export type BookingStatus = 'confirmed' | 'cancelled' | 'revoked' | 'ended';
 export type OverviewBooking = {
     id: string; pupil_id: string; child_name: string; locker: string; location: string;
     class_label: string; school_year: string; status: BookingStatus; booked_at: string;
