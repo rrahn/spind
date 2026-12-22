@@ -22,14 +22,19 @@ type CheckoutDeps = {
     onChange: (state: CheckoutState) => void;
 };
 
+export type CheckoutAction = { pay: (holdId: string) => Promise<void>; dispose: () => void };
+
 // Starts at most one checkout at a time; after a successful start it stays pending while the browser leaves the page.
-export function checkoutAction({ start, open, signIn, onChange }: CheckoutDeps): (holdId: string) => Promise<void> {
+// After dispose (the guardian left the summary), a late response neither navigates nor updates the page.
+export function checkoutAction({ start, open, signIn, onChange }: CheckoutDeps): CheckoutAction {
     let pending = false;
-    return async holdId => {
-        if (pending) return;
+    let disposed = false;
+    const pay = async (holdId: string) => {
+        if (pending || disposed) return;
         pending = true;
         onChange({ pending: true });
         const result = await start(holdId);
+        if (disposed) return;
         if (result.kind === 'ok') {
             open(result.checkoutUrl);
             return;
@@ -42,4 +47,5 @@ export function checkoutAction({ start, open, signIn, onChange }: CheckoutDeps):
         }
         onChange({ pending: false, error: result.kind });
     };
+    return { pay, dispose: () => { disposed = true; } };
 }

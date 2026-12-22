@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getLockerMap, LockerMap, LockerMapResult, startCheckout } from '../../api/lockerMap';
 import { Brand } from '../../components/ParentBrand';
 import { compartmentLabel } from '../../components/locker/LockerFace';
-import { CHECKOUT_ERRORS, checkoutAction, CheckoutState } from './checkout';
+import { CHECKOUT_ERRORS, CheckoutAction, checkoutAction, CheckoutState } from './checkout';
 import { LoginState } from './LoginPage';
 import './Portal.css';
 import '../../components/locker/LockerPicker.css';
@@ -52,12 +52,19 @@ export default function BookingSummaryPage() {
     const navigate = useNavigate();
     const [snapshot, setSnapshot] = useState<{ pupilId: string; result: LockerMapResult }>();
     const [checkout, setCheckout] = useState<CheckoutState>({ pending: false });
-    const [pay] = useState(() => checkoutAction({
-        start: startCheckout,
-        open: url => window.location.assign(url),
-        signIn: () => navigate('/anmelden', { replace: true, state: { from: window.location.pathname } satisfies LoginState }),
-        onChange: setCheckout,
-    }));
+    const checkoutRef = useRef<CheckoutAction | undefined>(undefined);
+
+    useEffect(() => {
+        const action = checkoutAction({
+            start: startCheckout,
+            open: url => window.location.assign(url),
+            signIn: () => navigate('/anmelden', { replace: true, state: { from: window.location.pathname } satisfies LoginState }),
+            onChange: setCheckout,
+        });
+        checkoutRef.current = action;
+        setCheckout({ pending: false });
+        return () => action.dispose();
+    }, [navigate, pupilId]);
 
     useEffect(() => {
         let latestRequest = 0;
@@ -137,7 +144,7 @@ export default function BookingSummaryPage() {
             </div>}
             <div className="lp-summary-actions">
                 <Link className="pp-text" to={`/konto/schliessfach/${pupilId}`}>Zurück zur Fächerauswahl</Link>
-                <button type="button" className="pp-primary" disabled={checkout.pending} onClick={() => pay(details.hold.id)}>
+                <button type="button" className="pp-primary" disabled={checkout.pending} onClick={() => checkoutRef.current?.pay(details.hold.id)}>
                     {checkout.pending ? 'Weiterleitung …' : 'Bezahlen'}
                 </button>
             </div>

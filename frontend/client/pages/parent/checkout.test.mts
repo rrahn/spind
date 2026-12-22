@@ -16,13 +16,13 @@ function harness() {
     const states: CheckoutState[] = [];
     let signIns = 0;
     const response = deferred();
-    const pay = checkoutAction({
+    const { pay, dispose } = checkoutAction({
         start: holdId => { started.push(holdId); return response.promise; },
         open: url => opened.push(url),
         signIn: () => { signIns += 1; },
         onChange: state => states.push(state),
     });
-    return { pay, started, opened, states, respond: response.resolve, signIns: () => signIns };
+    return { pay, dispose, started, opened, states, respond: response.resolve, signIns: () => signIns };
 }
 
 describe('paying from the booking summary', () => {
@@ -67,6 +67,19 @@ describe('paying from the booking summary', () => {
         await click;
         assert.deepEqual(states.at(-1), { pending: false });
         assert.equal(signIns(), 1);
+    });
+
+    test('ignores a late response after the guardian left the summary', async () => {
+        for (const result of [{ kind: 'ok', checkoutUrl: '/konto/testzahlung/a1' }, { kind: 'signed-out' }, { kind: 'failed' }] as const) {
+            const { pay, dispose, opened, states, signIns, respond } = harness();
+            const click = pay('h1');
+            dispose();
+            respond(result);
+            await click;
+            assert.deepEqual(opened, []);
+            assert.equal(signIns(), 0);
+            assert.deepEqual(states, [{ pending: true }]);
+        }
     });
 });
 
