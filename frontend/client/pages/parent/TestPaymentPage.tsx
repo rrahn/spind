@@ -10,7 +10,7 @@ import '../../components/locker/LockerPicker.css';
 export default function TestPaymentPage() {
     const { attemptId = '' } = useParams();
     const navigate = useNavigate();
-    const [access, setAccess] = useState<'checking' | 'ok' | 'forbidden'>('checking');
+    const [access, setAccess] = useState<'checking' | 'ok' | 'forbidden' | 'unavailable'>('checking');
 
     useEffect(() => {
         let current = true;
@@ -19,7 +19,7 @@ export default function TestPaymentPage() {
             if (result.kind === 'signed-out') {
                 navigate('/anmelden', { replace: true, state: { from: `/konto/testzahlung/${attemptId}` } satisfies LoginState });
             } else {
-                setAccess(result.kind === 'forbidden' ? 'forbidden' : 'ok');
+                setAccess(result.kind);
             }
         });
         return () => { current = false; };
@@ -33,6 +33,7 @@ export default function TestPaymentPage() {
         <main className="lp-main lp-summary-main">
             {access === 'checking' && <p className="lp-loading">Testzahlung wird geladen …</p>}
             {access === 'forbidden' && <p role="alert" className="pp-notice pp-notice-error">Mit diesem Konto ist das Elternportal nicht verfügbar.</p>}
+            {access === 'unavailable' && <p role="alert" className="pp-notice pp-notice-error">Die Testzahlung konnte nicht geladen werden. Bitte versuche es später erneut.</p>}
             {access === 'ok' && <section className="lp-summary" aria-labelledby="test-payment-heading">
                 <p className="pp-eyebrow">TESTUMGEBUNG</p>
                 <h1 id="test-payment-heading">Testzahlung – keine echte Zahlung</h1>

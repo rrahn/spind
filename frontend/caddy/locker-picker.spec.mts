@@ -212,6 +212,14 @@ test.describe('guardian picks a locker', () => {
         expect(checkouts).toEqual(['POST']);
     });
 
+    test('shows an error instead of the test payment when the overview is unavailable', async ({ page }) => {
+        await page.route('**/api/v1/overview', route => route.fulfill({ status: 500, json: { detail: 'down' } }));
+        await page.goto('/konto/testzahlung/a1');
+
+        await expect(page.getByRole('alert')).toHaveText('Die Testzahlung konnte nicht geladen werden. Bitte versuche es später erneut.');
+        await expect(page.getByRole('heading', { name: 'Testzahlung – keine echte Zahlung' })).toHaveCount(0);
+    });
+
     test('sends the guardian to the overview when booking is unavailable', async ({ page }) => {
         await page.route('**/api/v1/pupils/p1/locker-map', route => route.fulfill({
             status: 409, json: { detail: 'Booking is closed for this school year.' },
