@@ -30,7 +30,7 @@ anonymise or remove records in the appropriate order.
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
 | Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
-| PaymentAttempt | Hold, provider, provider reference, amount/currency and payment outcome | Non-null provider reference |
+| PaymentAttempt | Hold, provider, provider checkout id and URL, amount/currency and payment outcome | Non-null provider reference; one open (`created`, `pending`, `unknown`) attempt per hold |
 | AccessCredential | Booking, fulfillment state, encrypted-code storage and version | Booking |
 | SupportTicket | Booking, opening user, message and support state | None |
 
@@ -85,6 +85,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | Create/list own pupils |
 | Verified guardian | `PUT /api/v1/pupils/{id}` with `{"first_name", "last_name", "class_id": "UUID" or null}`: replace the pupil's name and current class in one transaction; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
+| Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
 | Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
@@ -136,12 +137,34 @@ Release through `POST /api/v1/holds/{id}/release` with an empty object.
   An expiry is therefore effective without an always-running cleanup job.
 - A pupil must explicitly release their existing hold before selecting a different
   locker. Staff closure prevents new selections but does not revoke existing
-  holds. Payment behaviour after closure is not implemented.
+  holds; they can still be paid.
 - An unavailable, held, booked, wrong-school or out-of-service locker is rejected.
   No websocket is required for exclusivity.
 - Access dates are explicit, with an exclusive end date. The initial API rejects
   overlapping school-year access intervals as a safety guard; it does not infer
   rental dates or implement overlapping-term access.
+
+### Checkout
+
+`POST /api/v1/holds/{id}/checkout` starts the payment of an active hold before its
+deadline ([ADR 0004](../adr/0004-booking-states-and-sumup-payment.md)); otherwise it
+returns 409, and 404 for another guardian's hold. Price and currency come from the
+hold's school year, never from the request. The hold gets one open payment
+attempt whose id is the provider reference; it is saved before the provider is
+called, outside any database transaction. Repeating the call returns the stored
+checkout without contacting the provider. If the provider is unreachable or gives no
+definite answer, the attempt becomes `unknown` and the call returns 503; a retry
+creates the checkout again with the same reference and, if the provider reports it
+as a duplicate, looks it up by that reference.
+
+While a hold has an open attempt, its locker stays held after the deadline: it is
+not expired, still blocks other selections and the locker map, is not reported as
+expired, and cannot be released (409). Resolving attempts comes with payment
+confirmation.
+
+`PAYMENT_PROVIDER` selects the provider. The only option, `fake`, makes no network
+calls: checkout id `fake-<reference>` and URL
+`{LOCKER_FRONTEND_URL}/konto/testzahlung/<reference>`.
 
 ### Authentication and agents
 
@@ -275,9 +298,9 @@ credentials.
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
   (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- SumUp checkout/webhooks, price snapshots at checkout, refunds, late-payment
-  recovery and a paid booking confirmation service. There is no create-booking
-  endpoint and no client-supplied `paid` flag. New booking rows default to pending.
+- The SumUp provider, webhooks, refunds, late-payment recovery and a paid booking
+  confirmation service; checkout runs against the fake provider only. There is no
+  create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
 - Staff support workflow, WhatsApp delivery, access revocation and retention.

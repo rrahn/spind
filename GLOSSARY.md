@@ -33,6 +33,11 @@ A temporary, exclusive reservation of a locker during the booking process,
 lasting 30 minutes from selection without automatic extension.
 _Avoid_: Booking (a hold does not grant paid use)
 
+**Payment attempt**:
+One try to pay for a hold. A hold has at most one unresolved payment attempt;
+while it is unresolved the hold keeps its locker, even past its deadline.
+_Avoid_: Payment (an attempt may fail), booking
+
 **Booking**:
 A pupil's entitlement to use a particular locker during a specific school year.
 It exists only once payment has succeeded; renewal creates a separate booking for

@@ -10,6 +10,7 @@ from ninja.errors import HttpError
 
 from .class_systems import SchoolClass, class_system
 from .models import Booking, ClassGroup, Hold, Locker, LockerSlot, Pupil, SchoolYear, User
+from .models.payment_attempt import hold_has_open_attempt, open_attempts
 
 
 def verified_guardian(request: HttpRequest) -> None:
@@ -47,7 +48,9 @@ def acquire_hold(user: User, pupil_id: UUID, locker_id: UUID) -> Hold:
     slot = LockerSlot.objects.select_for_update().get(pk=slot.pk)
     # Waiting for the record locks can cross a hold's deadline, so expiry uses the clock after locking.
     now = database_now()
-    Hold.objects.filter(slot__school_year=year, status=Hold.Status.ACTIVE, expires_at__lte=now).update(status=Hold.Status.EXPIRED)
+    Hold.objects.filter(slot__school_year=year, status=Hold.Status.ACTIVE, expires_at__lte=now).exclude(
+        hold_has_open_attempt(),
+    ).update(status=Hold.Status.EXPIRED)
     if Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists():
         raise HttpError(409, "This locker is already booked. Choose another locker.")
     if Booking.objects.filter(pupil=pupil, school_year=year, status=Booking.Status.CONFIRMED).exists():
@@ -74,6 +77,8 @@ def release_hold(user: User, hold_id: UUID) -> Hold:
     hold = Hold.objects.select_for_update().get(pk=hold.pk)
     if hold.status == Hold.Status.CONSUMED:
         raise HttpError(409, "A consumed hold cannot be released.")
+    if hold.status == Hold.Status.ACTIVE and open_attempts().filter(hold=hold).exists():
+        raise HttpError(409, "Payment in progress. The hold cannot be released yet.")
     if hold.status == Hold.Status.ACTIVE:
         hold.status = Hold.Status.EXPIRED if hold.expires_at <= database_now() else Hold.Status.RELEASED
         hold.save(update_fields=["status"])

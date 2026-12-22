@@ -85,6 +85,8 @@ ACCOUNT_UNIQUE_EMAIL = True
 HEADLESS_ONLY = True
 HEADLESS_CLIENTS = ("browser",)
 FRONTEND_URL = os.environ.get("LOCKER_FRONTEND_URL", "http://localhost:3000").rstrip("/")
+# "fake" is the only provider so far; it needs no account and never touches the network.
+PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "fake")
 # The single school guardians book for until multi-tenancy (#35); empty means "the only school".
 GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
 # Development-only RAS simulator; validated on startup when enabled (docs/ras-simulator.md).

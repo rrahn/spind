@@ -3,12 +3,14 @@
 from typing import Any
 from uuid import UUID
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from ninja.errors import HttpError
 
 from locker_tools.domain.locker_proximity import LockerCandidate, LockerProximity, MapPoint
 
 from .models import Booking, Classroom, Floor, Hold, Locker, LockerUnit, Pupil, User
+from .models.payment_attempt import hold_has_open_attempt
 from .overview import released_year
 from .services import database_now
 
@@ -37,7 +39,9 @@ def locker_map(user: User, pupil_id: UUID) -> dict[str, Any]:
     booked = set(
         Booking.objects.filter(school_year=year, status=Booking.Status.CONFIRMED).values_list("slot__locker_id", flat=True)
     )
-    holds = Hold.objects.filter(school_year=year, status=Hold.Status.ACTIVE, expires_at__gt=now).select_related("slot")
+    holds = Hold.objects.filter(
+        Q(expires_at__gt=now) | hold_has_open_attempt(), school_year=year, status=Hold.Status.ACTIVE,
+    ).select_related("slot")
     held = {hold.slot.locker_id: hold for hold in holds}
     own_hold = next((hold for hold in held.values() if hold.pupil_id == pupil.pk), None)
 
