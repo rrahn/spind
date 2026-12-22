@@ -36,7 +36,8 @@ _Avoid_: Booking (a hold does not grant paid use)
 **Booking**:
 A pupil's entitlement to use a particular locker during a specific school year.
 It exists only once payment has succeeded; renewal creates a separate booking for
-the next school year.
+the next school year. Whether it is current or historical is derived from its
+school year, not stored as an `ended` status.
 _Avoid_: Payment, hold
 
 **School year**:

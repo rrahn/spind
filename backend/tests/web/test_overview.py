@@ -1,5 +1,6 @@
 import io
 from datetime import date, timedelta
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -120,27 +121,29 @@ def test_release_has_no_deadline_until_withdrawn(client, inventory):
     ).status_code == 200
 
 
-def test_bookings_split_into_current_and_past(client, inventory):
-    current = book(inventory["pupil"], inventory["locker"], inventory["year"])
-    old_year = past_year(inventory["school"])
-    book(inventory["pupil"], inventory["locker"], old_year, class_label="6A", status=Booking.Status.ENDED)
-    data = client.get("/api/v1/overview").json()
-    assert [b["id"] for b in data["current_bookings"]] == [str(current.pk)]
-    assert data["current_bookings"][0] | {"booked_at": None} == {
-        "id": str(current.pk), "pupil_id": str(inventory["pupil"].pk), "child_name": "Synthetic Pupil",
-        "locker": "001-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
-        "status": "confirmed", "booked_at": None,
-    }
-    assert [(b["school_year"], b["class_label"], b["status"]) for b in data["past_bookings"]] == [("2025/26", "6A", "ended")]
-    assert data["children"][0]["can_book"] is False
+class TestBookingHistory:
+    def test_bookings_split_into_current_and_past(self, client: Client, inventory: dict[str, Any]) -> None:
+        current = book(inventory["pupil"], inventory["locker"], inventory["year"])
+        old_year = past_year(inventory["school"])
+        book(inventory["pupil"], inventory["locker"], old_year, class_label="6A")
+        data = client.get("/api/v1/overview").json()
+        assert [b["id"] for b in data["current_bookings"]] == [str(current.pk)]
+        assert data["current_bookings"][0] | {"booked_at": None} == {
+            "id": str(current.pk), "pupil_id": str(inventory["pupil"].pk), "child_name": "Synthetic Pupil",
+            "locker": "001-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
+            "status": "confirmed", "booked_at": None,
+        }
+        assert [(b["school_year"], b["class_label"], b["status"]) for b in data["past_bookings"]] == [
+            ("2025/26", "6A", "ended"),
+        ]
+        assert data["children"][0]["can_book"] is False
 
-
-def test_unpaid_booking_is_not_shown(client, inventory):
-    book(inventory["pupil"], inventory["locker"], inventory["year"], status=Booking.Status.PENDING)
-    data = client.get("/api/v1/overview").json()
-    assert data["current_bookings"] == []
-    assert data["past_bookings"] == []
-    assert data["children"][0]["can_book"] is True
+    def test_unpaid_booking_is_not_shown(self, client: Client, inventory: dict[str, Any]) -> None:
+        book(inventory["pupil"], inventory["locker"], inventory["year"], status=Booking.Status.PENDING)
+        data = client.get("/api/v1/overview").json()
+        assert data["current_bookings"] == []
+        assert data["past_bookings"] == []
+        assert data["children"][0]["can_book"] is True
 
 
 def test_releasing_next_year_moves_running_year_to_history(client, inventory):

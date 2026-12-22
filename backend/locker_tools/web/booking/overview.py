@@ -110,6 +110,9 @@ def guardian_overview(user):
     def booking(item):
         locker = item.slot.locker
         pupil = item.pupil
+        status = item.status
+        if status == Booking.Status.CONFIRMED and not is_current(item):
+            status = "ended"
         return {
             "id": item.pk,
             "pupil_id": pupil.pk,
@@ -118,7 +121,7 @@ def guardian_overview(user):
             "location": locker.unit.floor.label,
             "class_label": item.class_label,
             "school_year": item.slot.school_year.label,
-            "status": item.status,
+            "status": status,
             "booked_at": item.created_at,
         }
 

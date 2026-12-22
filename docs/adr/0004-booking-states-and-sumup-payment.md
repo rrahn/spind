@@ -42,10 +42,12 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   pro rata or none. The SumUp API supports full and partial refunds, so this is
   a business decision for #73, not a technical constraint.
 
-`Booking.status` therefore holds `confirmed`, `cancelled` and `revoked`; the
-current `pending` (and default) and stored `ended` values go away when checkout
-is built (#69).
-Payment outcomes stay on `PaymentAttempt`, separate from the booking.
+`Booking.status` holds `confirmed`, `cancelled` and `revoked`. Whether a
+confirmed booking is current or historical is derived from its school year;
+`ended` is not a stored booking state. The existing `pending` state is
+transitional legacy state: it stays until checkout is implemented for #69, when
+payment outcomes move to `PaymentAttempt` and a booking is created only after
+payment is verified.
 
 Sources: [Hosted Checkout](https://developer.sumup.com/online-payments/checkouts/hosted-checkout/),
 [Create a checkout (`valid_until`)](https://developer.sumup.com/api/checkouts/create/),

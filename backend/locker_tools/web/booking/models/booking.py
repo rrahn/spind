@@ -13,7 +13,7 @@ class Booking(IdentifiedModel):
         PENDING = "pending"
         CONFIRMED = "confirmed"
         CANCELLED = "cancelled"
-        ENDED = "ended"
+        REVOKED = "revoked"
 
     slot = models.ForeignKey(LockerSlot, on_delete=models.PROTECT)
     pupil = models.ForeignKey(Pupil, on_delete=models.PROTECT)

@@ -30,6 +30,7 @@ export function ChildrenList({ items, onChildAdded, onEditChild }: { items: Chil
 const HISTORY_STATUS: Record<OverviewBooking['status'], string> = {
     confirmed: 'Gebucht',
     cancelled: 'Gekündigt',
+    revoked: 'Entzogen',
     ended: 'Beendet',
 };
 

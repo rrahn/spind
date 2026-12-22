@@ -184,7 +184,7 @@ class Command(BaseCommand):
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(**claim, hold=hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
 
-        book(past, lockers[(1, 4)], Booking.Status.ENDED)
+        book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
         book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
         book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
         self.stdout.write(f"{school.name}: {past.label} and {this.label} in the history, {upcoming.label} released and current")

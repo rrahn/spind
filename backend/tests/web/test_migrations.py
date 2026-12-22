@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+from django.apps.registry import Apps
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
@@ -98,5 +99,60 @@ class TestClaimClassBackfill:
             assert "booking_placement" not in connection.introspection.table_names()
             with pytest.raises(LookupError):
                 new.get_model("booking", "Placement")
+        finally:
+            self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+@pytest.mark.django_db(transaction=True)
+class TestBookingStatusMigration:
+    before = [("booking", "0011_locker_unique_nonempty_vendor_lock_id")]
+    after = [("booking", "0012_derive_ended_booking_status")]
+
+    def migrate(self, targets: list[tuple[str, str]]) -> Apps:
+        executor = MigrationExecutor(connection)
+        executor.migrate(targets)
+        return executor.loader.project_state(targets).apps
+
+    def test_ended_bookings_become_confirmed_and_pending_bookings_are_preserved(self) -> None:
+        old = self.migrate(self.before)
+        try:
+            model = old.get_model
+            school = model("booking", "School").objects.create(name="Migrated school", slug="booking-status")
+            year = model("booking", "SchoolYear").objects.create(
+                school=school, label="2025/26", access_starts=date(2025, 8, 1),
+                access_ends=date(2026, 8, 1), booking_opens=timezone.now(), price_cents=2000,
+            )
+            floor = model("booking", "Floor").objects.create(school=school, label="Ground", level=0)
+            unit = model("booking", "LockerUnit").objects.create(floor=floor, number=1)
+            guardian = model("booking", "User").objects.create(
+                username="booking-status", email="booking-status@example.invalid",
+            )
+
+            booking_ids = {}
+            for compartment, status in enumerate(("ended", "pending"), start=1):
+                locker = model("booking", "Locker").objects.create(unit=unit, compartment=compartment)
+                slot = model("booking", "LockerSlot").objects.create(locker=locker, school_year=year)
+                pupil = model("booking", "Pupil").objects.create(
+                    guardian=guardian, school=school, first_name=f"Pupil {compartment}", last_name="Migrated",
+                )
+                claim = {
+                    "slot": slot, "pupil": pupil, "school_year": year, "class_label": "7A",
+                }
+                hold = model("booking", "Hold").objects.create(
+                    **claim, expires_at=timezone.now(), status="consumed",
+                )
+                booking = model("booking", "Booking").objects.create(
+                    **claim, hold=hold, status=status, amount_cents=2000, currency="EUR",
+                )
+                booking_ids[status] = booking.pk
+
+            new = self.migrate(self.after)
+            migrated = new.get_model("booking", "Booking")
+            assert migrated.objects.get(pk=booking_ids["ended"]).status == "confirmed"
+            assert migrated.objects.get(pk=booking_ids["pending"]).status == "pending"
+            assert migrated._meta.get_field("status").choices == [
+                ("pending", "Pending"), ("confirmed", "Confirmed"),
+                ("cancelled", "Cancelled"), ("revoked", "Revoked"),
+            ]
         finally:
             self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
