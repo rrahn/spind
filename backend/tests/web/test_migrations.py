@@ -1,9 +1,11 @@
 from datetime import date
+from uuid import UUID
 
 import pytest
 from django.apps.registry import Apps
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
 pytestmark = pytest.mark.django_db
@@ -155,4 +157,74 @@ class TestBookingStatusMigration:
                 ("cancelled", "Cancelled"), ("revoked", "Revoked"),
             ]
         finally:
+            self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+    def conflicting_bookings(self, old: Apps, slug: str, claims: list[tuple[int, int, str]]) -> dict[UUID, str]:
+        model = old.get_model
+        school = model("booking", "School").objects.create(name="Conflicting school", slug=slug)
+        year = model("booking", "SchoolYear").objects.create(
+            school=school, label="2025/26", access_starts=date(2025, 8, 1),
+            access_ends=date(2026, 8, 1), booking_opens=timezone.now(), price_cents=2000,
+        )
+        floor = model("booking", "Floor").objects.create(school=school, label="Ground", level=0)
+        unit = model("booking", "LockerUnit").objects.create(floor=floor, number=1)
+        guardian = model("booking", "User").objects.create(username=slug, email=f"{slug}@example.invalid")
+        slots: dict[int, object] = {}
+        pupils: dict[int, object] = {}
+        bookings: dict[UUID, str] = {}
+        for compartment, pupil_number, status in claims:
+            if compartment not in slots:
+                locker = model("booking", "Locker").objects.create(unit=unit, compartment=compartment)
+                slots[compartment] = model("booking", "LockerSlot").objects.create(locker=locker, school_year=year)
+            if pupil_number not in pupils:
+                pupils[pupil_number] = model("booking", "Pupil").objects.create(
+                    guardian=guardian, school=school, first_name=f"Pupil {pupil_number}", last_name="Conflict",
+                )
+            claim = {
+                "slot": slots[compartment], "pupil": pupils[pupil_number], "school_year": year, "class_label": "7A",
+            }
+            hold = model("booking", "Hold").objects.create(**claim, expires_at=timezone.now(), status="consumed")
+            booking = model("booking", "Booking").objects.create(
+                **claim, hold=hold, status=status, amount_cents=2000, currency="EUR",
+            )
+            bookings[booking.pk] = status
+        return bookings
+
+    def assert_migration_stops(self, old: Apps, constraint: str, bookings: dict[UUID, str]) -> None:
+        with pytest.raises(RuntimeError) as stopped:
+            self.migrate(self.after)
+        message = str(stopped.value)
+        assert constraint in message
+        assert "Staff must resolve these bookings manually" in message
+        for booking_id in bookings:
+            assert str(booking_id) in message
+        booking = old.get_model("booking", "Booking")
+        assert dict(booking.objects.filter(pk__in=bookings).values_list("pk", "status")) == bookings
+        applied = MigrationRecorder(connection).applied_migrations()
+        assert self.after[0] not in applied
+
+    def remove_conflicts(self, old: Apps, bookings: dict[UUID, str]) -> None:
+        booking = old.get_model("booking", "Booking")
+        hold_ids = list(booking.objects.filter(pk__in=bookings).values_list("hold_id", flat=True))
+        booking.objects.filter(pk__in=bookings).delete()
+        old.get_model("booking", "Hold").objects.filter(pk__in=hold_ids).delete()
+
+    def test_ended_and_confirmed_booking_on_the_same_slot_stop_the_migration(self) -> None:
+        old = self.migrate(self.before)
+        bookings: dict[UUID, str] = {}
+        try:
+            bookings = self.conflicting_bookings(old, "slot-conflict", [(1, 1, "ended"), (1, 2, "confirmed")])
+            self.assert_migration_stops(old, "one_confirmed_booking_per_slot", bookings)
+        finally:
+            self.remove_conflicts(old, bookings)
+            self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+    def test_two_ended_bookings_for_the_same_pupil_and_year_stop_the_migration(self) -> None:
+        old = self.migrate(self.before)
+        bookings: dict[UUID, str] = {}
+        try:
+            bookings = self.conflicting_bookings(old, "pupil-conflict", [(1, 1, "ended"), (2, 1, "ended")])
+            self.assert_migration_stops(old, "one_confirmed_booking_per_pupil_and_year", bookings)
+        finally:
+            self.remove_conflicts(old, bookings)
             self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
