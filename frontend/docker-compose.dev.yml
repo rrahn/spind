@@ -6,6 +6,7 @@ services:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-lockerdb}

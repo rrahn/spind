@@ -27,11 +27,13 @@ from .booking.models import (
     SchoolYear,
     SupportTicket,
 )
+from .booking.models.payment_attempt import open_attempts
 from .booking.overview import (
     guardian_overview,
     guardian_school,
     selectable_school_years,
 )
+from .booking.payments import payment_provider, start_checkout
 from .booking.services import (
     acquire_hold,
     database_now,
@@ -146,9 +148,18 @@ class HoldOut(IdOut):
 
     @staticmethod
     def resolve_status(hold):
-        if hold.status == Hold.Status.ACTIVE and hold.expires_at <= database_now():
+        if (
+            hold.status == Hold.Status.ACTIVE and hold.expires_at <= database_now()
+            and not open_attempts().filter(hold=hold).exists()
+        ):
             return Hold.Status.EXPIRED
         return hold.status
+
+
+class CheckoutOut(IdOut):
+    status: str
+    checkout_url: str
+    expires_at: datetime
 
 
 class BookingOut(IdOut):
@@ -553,6 +564,13 @@ def holds(request):
 def remove_hold(request, hold_id: UUID):
     verified_guardian(request)
     return release_hold(request.user, hold_id)
+
+
+@api.post("/holds/{hold_id}/checkout", response=CheckoutOut)
+def checkout(request, hold_id: UUID):
+    verified_guardian(request)
+    attempt, hold = start_checkout(request.user, hold_id, payment_provider())
+    return {"id": attempt.pk, "status": attempt.status, "checkout_url": attempt.checkout_url, "expires_at": hold.expires_at}
 
 
 @api.get("/bookings", response=list[BookingOut])

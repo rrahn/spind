@@ -24,4 +24,4 @@ jobs:
         working-directory: backend
         run: |
           uv run --no-sync mypy
-          uv run --no-sync mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py
+          uv run --no-sync mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments
