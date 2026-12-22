@@ -13,7 +13,7 @@ export default [
   { files: ["**/*.jsx"], languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } },
   ...fixupConfigRules(pluginReactConfig),
   {
-    // Fixtures are test and demo data; the app bundle must never import them.
+    // Fixtures are test and demo data; the app bundle must never import them, directly, lazily or via a story.
     files: ["client/**"],
     ignores: ["client/**/*.test.mts", "client/**/*.stories.tsx", "client/**/*.fixture.ts"],
     rules: {
@@ -21,7 +21,14 @@ export default [
         patterns: [{
           group: ["**/*.fixture", "**/*.fixture.ts"],
           message: "Fixtures are test and demo data: import them only from tests, stories and browser specs.",
+        }, {
+          group: ["**/*.stories", "**/*.stories.tsx"],
+          message: "Stories import fixtures: keep them out of app code.",
         }],
+      }],
+      "no-restricted-syntax": ["error", {
+        selector: "ImportExpression[source.value=/\\.(fixture|stories)(\\.tsx?)?$/]",
+        message: "Fixtures and stories are test and demo data: do not lazy-load them from app code.",
       }],
     },
   },
