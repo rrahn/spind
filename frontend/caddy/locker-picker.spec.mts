@@ -199,11 +199,16 @@ test.describe('guardian picks a locker', () => {
             checkouts.push(route.request().method());
             await route.fulfill({ json: { id: 'a1', status: 'pending', checkout_url: '/konto/testzahlung/a1', expires_at: map.hold?.expires_at } });
         });
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: {
+            guardian: { first_name: 'Ada', last_name: 'Beispiel', email: 'ada@example.invalid' },
+            children: [], current_bookings: [], past_bookings: [], release: { open: true, school_year: '2027/28' },
+        } }));
         await page.goto('/konto/schliessfach/p1/zusammenfassung');
 
         await page.getByRole('button', { name: 'Bezahlen' }).click();
 
         await expect(page).toHaveURL('/konto/testzahlung/a1');
+        await expect(page.getByRole('heading', { name: 'Testzahlung – keine echte Zahlung' })).toBeVisible();
         expect(checkouts).toEqual(['POST']);
     });
 
