@@ -152,11 +152,27 @@
 .lp-bar-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .lp-bar .pp-primary { min-height: 42px; padding: 8px 16px; font-size: 13px; border-radius: 3px; }
 
+.lp-summary-main { max-width: 760px; }
+.lp-summary { display: grid; gap: 12px; }
+.lp-summary h1 { margin: 0 !important; }
+.lp-summary > p:not(.pp-eyebrow) { font-size: 14px; }
+.lp-summary-card { display: grid; gap: 0; margin: 10px 0 0; padding: 4px 20px; border: 1px solid #d9ddda; border-radius: 4px; background: #fffefa; }
+.lp-summary-card > div { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr; gap: 12px; padding: 14px 0; border-bottom: 1px solid #e5e8df; }
+.lp-summary-card > div:last-child { border-bottom: 0; }
+.lp-summary-card dt { color: #60747b; font-size: 13px; }
+.lp-summary-card dd { margin: 0; font-size: 14px; font-weight: 600; }
+.lp-summary-payment-note { margin-top: 6px !important; padding: 12px 14px; background: #f5f3ed; border-left: 2px solid #a48a56; }
+.lp-summary-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px; }
+.lp-summary-actions .pp-text { padding: 10px 0; }
+.lp-summary-actions .pp-primary { border-radius: 3px; }
+
 @media (max-width: 520px) {
     .lp-main { padding: 18px 14px; }
     .lp-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 14px; }
     .lp-bar-actions { justify-content: space-between; }
     .lp-bar-actions .pp-primary { flex: 1; }
+    .lp-summary-actions { align-items: stretch; flex-direction: column-reverse; }
+    .lp-summary-actions .pp-primary { width: 100%; }
     .lp-plan-annotations .lp-room-marker { min-width: 22px; min-height: 18px; font-size: 9px; }
     .lp-plan-annotations .lp-unit-marker { width: 23px; min-height: 19px; font-size: 9px; }
     .lp-face { max-width: 290px; }

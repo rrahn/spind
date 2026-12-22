@@ -160,6 +160,37 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Fach 101-10, frei' })).toBeDisabled();
     });
 
+    test('reviews an active reservation and returns to the picker without losing it', async ({ page }) => {
+        let map = demoLockerMap();
+        await serveMap(page, () => map);
+        await page.route('**/api/v1/holds', async route => {
+            const expires = new Date(Date.now() + 30 * 60000).toISOString();
+            map = withHold(map, 'l101-7', expires);
+            await route.fulfill({ json: { id: 'h1', locker_id: 'l101-7', expires_at: expires } });
+        });
+        await page.goto('/konto/schliessfach/p1');
+
+        await page.getByRole('button', { name: /^1\. OG/ }).click();
+        await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
+        await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
+        await page.getByRole('button', { name: 'Weiter zur Bezahlung' }).click();
+
+        await expect(page).toHaveURL('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+        await expect(page.getByText('Jonas', { exact: true })).toBeVisible();
+        await expect(page.getByText('101-07', { exact: true })).toBeVisible();
+        await expect(page.getByText('1. Obergeschoss', { exact: true })).toBeVisible();
+        await expect(page.getByText('2027/28', { exact: true })).toBeVisible();
+        await expect(page.getByText(/20,00/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Bezahlung folgt in einem nächsten Schritt' })).toBeDisabled();
+
+        await page.getByRole('link', { name: 'Zurück zur Fächerauswahl' }).click();
+
+        await expect(page).toHaveURL('/konto/schliessfach/p1');
+        await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+    });
+
     test('tells the guardian when someone else reserved the locker first and keeps them on the floor', async ({ page }) => {
         let map = demoLockerMap();
         await serveMap(page, () => map);

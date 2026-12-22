@@ -360,7 +360,7 @@ export default function LockerPickerPage() {
             selection={selected && { label: selected.label, place: selected.place }}
             hold={m.hold && held ? { ...m.hold, label: held.label, place: held.place } : undefined}
             busy={busy} onReserve={reserve} onRelease={release}
-            onPay={() => setNotice({ tone: 'info', text: 'Entwurf: Hier startet die Bezahlung mit SumUp (#69). Die Reservierung bleibt bis zum angezeigten Zeitpunkt bestehen.' })}
+            onPay={() => navigate(`/konto/schliessfach/${pupilId}/zusammenfassung`)}
             onExpired={expire} />
     </Shell>;
 }
