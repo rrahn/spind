@@ -452,6 +452,68 @@ def test_staff_inventory_creation_and_management(client, inventory, guardian):
     assert not inventory["locker"].serviceable
 
 
+class TestLockerConditionWithHold:
+    @pytest.fixture
+    def staff_client(self, client, guardian):
+        guardian.is_staff = True
+        guardian.save()
+        return client
+
+    @staticmethod
+    def hold_on(inventory, year=None, expires_in=timedelta(minutes=30), status=Hold.Status.ACTIVE):
+        year = year or inventory["year"]
+        slot = LockerSlot.objects.create(locker=inventory["locker"], school_year=year)
+        return Hold.objects.create(
+            slot=slot, pupil=inventory["pupil"], school_year=year, class_label="7A",
+            expires_at=timezone.now() + expires_in, status=status,
+        )
+
+    @staticmethod
+    def set_serviceable(client, inventory, serviceable):
+        path = f"/api/v1/lockers/{inventory['locker'].pk}/condition"
+        return client.patch(path, data=json.dumps({"serviceable": serviceable}), content_type="application/json")
+
+    def test_held_locker_cannot_be_taken_out_of_service(self, staff_client, inventory):
+        self.hold_on(inventory)
+        response = self.set_serviceable(staff_client, inventory, False)
+        assert response.status_code == 409
+        assert "reserved by a guardian" in response.json()["detail"]
+        inventory["locker"].refresh_from_db()
+        assert inventory["locker"].serviceable
+
+    def test_hold_in_another_school_year_also_blocks(self, staff_client, inventory):
+        other_year = SchoolYear.objects.create(
+            school=inventory["school"], label="2028/29", access_starts=date(2028, 8, 1), access_ends=date(2029, 8, 1),
+            booking_opens=timezone.now(), price_cents=2000,
+        )
+        self.hold_on(inventory, year=other_year)
+        assert self.set_serviceable(staff_client, inventory, False).status_code == 409
+
+    def test_locker_past_its_hold_deadline_can_be_taken_out_of_service(self, staff_client, inventory):
+        self.hold_on(inventory, expires_in=-timedelta(seconds=1))
+        assert self.set_serviceable(staff_client, inventory, False).status_code == 200
+        inventory["locker"].refresh_from_db()
+        assert not inventory["locker"].serviceable
+
+    @pytest.mark.parametrize("status", [Hold.Status.RELEASED, Hold.Status.EXPIRED, Hold.Status.CONSUMED])
+    def test_locker_whose_hold_ended_can_be_taken_out_of_service(self, staff_client, inventory, status):
+        self.hold_on(inventory, status=status)
+        assert self.set_serviceable(staff_client, inventory, False).status_code == 200
+        inventory["locker"].refresh_from_db()
+        assert not inventory["locker"].serviceable
+
+    def test_held_locker_can_always_be_put_back_in_service(self, staff_client, inventory):
+        Locker.objects.filter(pk=inventory["locker"].pk).update(serviceable=False)
+        self.hold_on(inventory)
+        assert self.set_serviceable(staff_client, inventory, True).status_code == 200
+        inventory["locker"].refresh_from_db()
+        assert inventory["locker"].serviceable
+
+    def test_guardian_cannot_change_the_condition(self, client, inventory):
+        assert self.set_serviceable(client, inventory, False).status_code == 403
+        inventory["locker"].refresh_from_db()
+        assert inventory["locker"].serviceable
+
 class TestVendorLockIdentifier:
     def test_duplicate_nonempty_vendor_lock_ids_are_rejected(self, client, inventory, guardian):
         guardian.is_staff = True

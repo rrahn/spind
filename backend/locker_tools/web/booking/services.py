@@ -28,6 +28,11 @@ def database_now() -> datetime:
         return cast(datetime, row[0])
 
 
+def locker_is_held(locker: Locker, now: datetime) -> bool:
+    """Whether a hold in any school year still locks `locker` at `now`."""
+    return Hold.objects.filter(slot__locker=locker, status=Hold.Status.ACTIVE, expires_at__gt=now).exists()
+
+
 @transaction.atomic
 def acquire_hold(user: User, pupil_id: UUID, locker_id: UUID) -> Hold:
     """Hold a locker in the released school year for a pupil whose current class belongs to that year."""

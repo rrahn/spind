@@ -35,6 +35,7 @@ from .booking.overview import (
 from .booking.services import (
     acquire_hold,
     database_now,
+    locker_is_held,
     promote_pupils,
     release_hold,
     verified_guardian,
@@ -445,10 +446,13 @@ class ConditionIn(Schema):
 
 
 @api.patch("/lockers/{locker_id}/condition", response=IdOut)
-def locker_condition(request, locker_id: UUID, payload: ConditionIn):
+def locker_condition(request: HttpRequest, locker_id: UUID, payload: ConditionIn) -> Locker:
     staff(request)
     with transaction.atomic():
+        # acquire_hold locks this row before creating a hold, so holding the lock here sees every committed hold.
         locker = get_object_or_404(Locker.objects.select_for_update(), pk=locker_id)
+        if not payload.serviceable and locker_is_held(locker, database_now()):
+            raise HttpError(409, "This locker is reserved by a guardian right now. Try again after the reservation ends.")
         locker.serviceable = payload.serviceable
         locker.save(update_fields=["serviceable"])
     return locker
