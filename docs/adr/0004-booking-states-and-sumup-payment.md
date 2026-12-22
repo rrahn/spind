@@ -64,24 +64,23 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   create a mismatched booking. Staff decide the resolution and issue a manual
   refund when appropriate. Automatic late-payment refunds are not part of this
   design.
-- **"Old" is derived, not stored.** One school year per school is released
-  for booking at a time. Two moments are kept apart:
-  - *Release* (management opens booking for the next year): the guardian
-    overview focuses on that year and lists the running year's bookings as past.
-    This is display only; the running booking keeps its locker and code until
-    its access term ends.
-  - *Rollover* (the next year's access term starts): only now may codes of the
-    previous year's bookings be reset. A next-year booking never replaces the
-    current occupant's code before then.
-
-  No status transition or job is involved in either.
+- **"Old" is derived, not stored.** A confirmed booking is current until its
+  school year's access term ends (`SchoolYear.access_ends`, a fixed date in
+  the summer holidays); from then on the guardian overview lists it as past.
+  Releasing the next year for booking does not move a running booking to the
+  history, so during a release a child can have a current booking for the
+  running year and one for the released year. Cancelled and revoked bookings
+  are always past. No status transition or job is involved.
+- **Rollover is when codes may be reset.** Only once the next year's access
+  term starts may codes of the previous year's bookings be reset. A next-year
+  booking never replaces the current occupant's code before then.
 - **Cancellation refund rule is open**: full before the school year starts,
   pro rata or none. This is a business decision for #73, separate from the
   manual-review path for a payment that cannot become a booking.
 
 `Booking.status` holds `confirmed`, `cancelled` and `revoked`. Whether a
-confirmed booking is current or historical is derived from its school year;
-`ended` is not a stored booking state. The existing `pending` state is
+confirmed booking is current or historical is derived from its school year's
+access end; `ended` is not a stored booking state. The existing `pending` state is
 transitional legacy state: it stays until checkout is implemented for #69, when
 payment outcomes move to `PaymentAttempt` and a booking is created only after
 payment is verified. Attempts that cannot be safely reconciled require staff

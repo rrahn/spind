@@ -26,19 +26,6 @@ def released_year(school, now):
     )
 
 
-def active_year(school, released, today):
-    """The one school year the dashboard treats as current.
-
-    Releasing a year makes it current immediately, so earlier bookings move to the history.
-    Without a release the running year (already started) is current.
-    """
-    if released is not None:
-        return released
-    if school is None:
-        return None
-    return SchoolYear.objects.filter(school=school, access_starts__lte=today).order_by("-access_starts").first()
-
-
 def selectable_school_years(school, now):
     """Return configured current/upcoming years available for guardian class selection."""
     if school is None:
@@ -74,7 +61,6 @@ def guardian_overview(user):
     today = now.date()
     school = guardian_school()
     year = released_year(school, now)
-    current_year = active_year(school, year, today)
     pupils = list(
         Pupil.objects.filter(guardian=user).select_related("current_class__classroom")
         .order_by("first_name", "last_name", "id")
@@ -85,10 +71,8 @@ def guardian_overview(user):
         .order_by("-slot__school_year__access_starts", "-created_at")
     )
     def is_current(booking):
-        booked_year = booking.slot.school_year
-        if booking.status not in ACTIVE or booked_year.access_ends <= today:
-            return False
-        return current_year is None or booked_year.pk == current_year.pk
+        """Current until the booked school year's access ends; a new release never moves it."""
+        return booking.status in ACTIVE and booking.slot.school_year.access_ends > today
 
     released_booked = {b.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
 

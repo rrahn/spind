@@ -187,8 +187,8 @@ class Command(BaseCommand):
         book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
         book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
         book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
-        self.stdout.write(f"{school.name}: {past.label} and {this.label} in the history, {upcoming.label} released and current")
-        self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {upcoming.label}, Jonas can still book")
+        self.stdout.write(f"{school.name}: {past.label} in the history, {this.label} running, {upcoming.label} released")
+        self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {this.label} and {upcoming.label}, Jonas can still book")
 
     @staticmethod
     def remove_stale_units(school: School, keep: set[tuple[UUID, int]]) -> None:
