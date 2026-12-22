@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { getLockerMap, LockerMap, LockerMapResult } from '../../api/lockerMap';
+import { getLockerMap, LockerMap, LockerMapResult, startCheckout } from '../../api/lockerMap';
 import { Brand } from '../../components/ParentBrand';
 import { compartmentLabel } from '../../components/locker/LockerFace';
+import { CHECKOUT_ERRORS, CheckoutAction, checkoutAction, CheckoutState } from './checkout';
 import { LoginState } from './LoginPage';
 import './Portal.css';
 import '../../components/locker/LockerPicker.css';
@@ -50,6 +51,20 @@ export default function BookingSummaryPage() {
     const { pupilId = '' } = useParams();
     const navigate = useNavigate();
     const [snapshot, setSnapshot] = useState<{ pupilId: string; result: LockerMapResult }>();
+    const [checkout, setCheckout] = useState<CheckoutState>({ pending: false });
+    const checkoutRef = useRef<CheckoutAction | undefined>(undefined);
+
+    useEffect(() => {
+        const action = checkoutAction({
+            start: startCheckout,
+            open: url => window.location.assign(url),
+            signIn: () => navigate('/anmelden', { replace: true, state: { from: window.location.pathname } satisfies LoginState }),
+            onChange: setCheckout,
+        });
+        checkoutRef.current = action;
+        setCheckout({ pending: false });
+        return () => action.dispose();
+    }, [navigate, pupilId]);
 
     useEffect(() => {
         let latestRequest = 0;
@@ -122,10 +137,16 @@ export default function BookingSummaryPage() {
                     <dd><time dateTime={details.hold.expires_at}>{deadline(details.hold.expires_at)}</time></dd>
                 </div>
             </dl>
-            <p className="lp-summary-payment-note">Die Bezahlung wird im nächsten Schritt ergänzt.</p>
+            <p className="lp-summary-payment-note">Mit „Bezahlen“ wirst du zur Bezahlseite weitergeleitet.</p>
+            {checkout.error && <div role="alert" className="pp-notice pp-notice-error">
+                <p>{CHECKOUT_ERRORS[checkout.error]}</p>
+                {checkout.error === 'hold-gone' && <Link to={`/konto/schliessfach/${pupilId}`}>Zur Fächerauswahl</Link>}
+            </div>}
             <div className="lp-summary-actions">
                 <Link className="pp-text" to={`/konto/schliessfach/${pupilId}`}>Zurück zur Fächerauswahl</Link>
-                <button type="button" className="pp-primary" disabled>Bezahlung folgt in einem nächsten Schritt</button>
+                <button type="button" className="pp-primary" disabled={checkout.pending} onClick={() => checkoutRef.current?.pay(details.hold.id)}>
+                    {checkout.pending ? 'Weiterleitung …' : 'Bezahlen'}
+                </button>
             </div>
         </section>
     </Shell>;

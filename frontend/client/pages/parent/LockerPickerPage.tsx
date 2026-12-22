@@ -6,6 +6,7 @@ import FloorPlan from '../../components/locker/FloorPlan';
 import FloorSwitcher, { floorShortName } from '../../components/locker/FloorSwitcher';
 import LockerFace, { compartmentLabel, unitLabel } from '../../components/locker/LockerFace';
 import ReservationBar from '../../components/locker/ReservationBar';
+import { PAYMENT_IN_PROGRESS } from './checkout';
 import { LoginState } from './LoginPage';
 import './Portal.css';
 import '../../components/locker/LockerPicker.css';
@@ -263,11 +264,15 @@ export default function LockerPickerPage() {
     async function release() {
         if (!m.hold) return;
         setBusy(true);
-        const released = await releaseHold(m.hold.id);
-        if (released) dropOwnHold();
+        const outcome = await releaseHold(m.hold.id);
+        if (outcome === 'released') dropOwnHold();
         const fresh = await refresh();
         setBusy(false);
-        if (!released) {
+        if (outcome === 'payment-in-progress') {
+            setNotice({ tone: 'error', text: PAYMENT_IN_PROGRESS });
+            return;
+        }
+        if (outcome === 'failed') {
             setNotice({ tone: 'error', text: 'Die Reservierung konnte nicht aufgehoben werden. Bitte versuche es erneut.' });
             return;
         }

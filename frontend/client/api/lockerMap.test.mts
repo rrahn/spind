@@ -1,6 +1,6 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLockerMap, releaseHold, reserveLocker } from './lockerMap.ts';
+import { getLockerMap, releaseHold, reserveLocker, startCheckout } from './lockerMap.ts';
 import { demoLockerMap } from './lockerMap.fixture.ts';
 
 type Call = { url: string; init: RequestInit };
@@ -88,15 +88,48 @@ describe('releasing a reservation', () => {
 
     test('posts the release with the current CSRF token', async () => {
         respondWith(200, { id: 'h1', status: 'released' });
-        assert.equal(await releaseHold('h1'), true);
+        assert.equal(await releaseHold('h1'), 'released');
         assert.equal(calls[0].url, '/api/v1/holds/h1/release');
         assert.equal((calls[0].init.headers as Record<string, string>)['X-CSRFToken'], 'current-token');
     });
 
-    test('a refused release or a network failure is reported as not released', async () => {
-        respondWith(409);
-        assert.equal(await releaseHold('h1'), false);
+    test('a hold with a payment in progress is told apart from a failed release', async () => {
+        respondWith(409, { detail: 'Payment in progress. The hold cannot be released yet.' });
+        assert.equal(await releaseHold('h1'), 'payment-in-progress');
+        respondWith(500);
+        assert.equal(await releaseHold('h1'), 'failed');
         failNetwork();
-        assert.equal(await releaseHold('h1'), false);
+        assert.equal(await releaseHold('h1'), 'failed');
+    });
+});
+
+describe('starting a checkout', () => {
+    beforeEach(signedInWithCsrfToken);
+
+    test('posts an empty body with the current CSRF token and returns the checkout URL', async () => {
+        respondWith(200, { id: 'a1', status: 'pending', checkout_url: 'http://app.example.invalid/konto/testzahlung/a1', expires_at: '2027-09-01T08:30:00Z' });
+        assert.deepEqual(await startCheckout('h 1'), { kind: 'ok', checkoutUrl: 'http://app.example.invalid/konto/testzahlung/a1' });
+        assert.equal(calls[0].url, '/api/v1/holds/h%201/checkout');
+        assert.equal(calls[0].init.method, 'POST');
+        assert.equal((calls[0].init.headers as Record<string, string>)['X-CSRFToken'], 'current-token');
+        assert.deepEqual(JSON.parse(String(calls[0].init.body)), {});
+    });
+
+    test('tells a missing session, a gone hold and an unreachable provider apart', async () => {
+        respondWith(401);
+        assert.deepEqual(await startCheckout('h1'), { kind: 'signed-out' });
+        respondWith(409, { detail: 'This hold is no longer active. Choose a locker again.' });
+        assert.deepEqual(await startCheckout('h1'), { kind: 'hold-gone' });
+        respondWith(503);
+        assert.deepEqual(await startCheckout('h1'), { kind: 'provider-unavailable' });
+    });
+
+    test('other refusals and network failures are reported as failed', async () => {
+        respondWith(403);
+        assert.deepEqual(await startCheckout('h1'), { kind: 'failed' });
+        respondWith(404);
+        assert.deepEqual(await startCheckout('h1'), { kind: 'failed' });
+        failNetwork();
+        assert.deepEqual(await startCheckout('h1'), { kind: 'failed' });
     });
 });
