@@ -201,6 +201,34 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('main').getByRole('link', { name: 'Zur Übersicht' })).toHaveAttribute('href', '/konto');
     });
 
+    test('stops showing an active reservation summary when the hold expires', async ({ page }) => {
+        await page.clock.install();
+        const expires = new Date(Date.now() + 60000).toISOString();
+        let map = withHold(demoLockerMap(), 'l101-7', expires);
+        await serveMap(page, () => map);
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+
+        map = demoLockerMap();
+        await page.clock.fastForward(75000);
+
+        await expect(page.getByRole('alert')).toContainText('Es gibt keine aktive Reservierung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeHidden();
+    });
+
+    test('checks for a released hold when the guardian returns to the summary tab', async ({ page }) => {
+        const expires = new Date(Date.now() + 30 * 60000).toISOString();
+        let map = withHold(demoLockerMap(), 'l101-7', expires);
+        await serveMap(page, () => map);
+        await page.goto('/konto/schliessfach/p1/zusammenfassung');
+        await expect(page.getByRole('heading', { name: 'Reservierungsübersicht' })).toBeVisible();
+
+        map = demoLockerMap();
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+        await expect(page.getByRole('alert')).toContainText('Es gibt keine aktive Reservierung');
+    });
+
     test('tells the guardian when someone else reserved the locker first and keeps them on the floor', async ({ page }) => {
         let map = demoLockerMap();
         await serveMap(page, () => map);

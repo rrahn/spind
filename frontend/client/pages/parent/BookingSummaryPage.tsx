@@ -49,10 +49,17 @@ function lockerDetails(map: LockerMap) {
 export default function BookingSummaryPage() {
     const { pupilId = '' } = useParams();
     const navigate = useNavigate();
-    const [result, setResult] = useState<LockerMapResult>();
+    const [snapshot, setSnapshot] = useState<{ pupilId: string; result: LockerMapResult }>();
 
     useEffect(() => {
-        getLockerMap(pupilId).then(next => {
+        let latestRequest = 0;
+        let timer: number | undefined;
+
+        async function refresh() {
+            const request = ++latestRequest;
+            const next = await getLockerMap(pupilId);
+            if (request !== latestRequest) return;
+            window.clearTimeout(timer);
             if (next.kind === 'signed-out') {
                 navigate('/anmelden', {
                     replace: true,
@@ -60,10 +67,29 @@ export default function BookingSummaryPage() {
                 });
                 return;
             }
-            setResult(next);
-        });
+            setSnapshot({ pupilId, result: next });
+            const hold = next.kind === 'ok' ? next.map.hold : null;
+            if (hold) {
+                const remainingMs = Date.parse(hold.expires_at) - Date.now();
+                // If the server still sees an active hold past the local deadline, retry without busy polling.
+                timer = window.setTimeout(refresh, remainingMs > 0 ? remainingMs : 15000);
+            }
+        }
+
+        function onVisibilityChange() {
+            if (document.visibilityState === 'visible') refresh();
+        }
+
+        refresh();
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            latestRequest++;
+            window.clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
     }, [navigate, pupilId]);
 
+    const result = snapshot?.pupilId === pupilId ? snapshot.result : undefined;
     if (!result) return <Shell><p className="lp-loading">Reservierung wird geladen …</p></Shell>;
     if (result.kind === 'closed') {
         return <Failure message="Für dieses Kind ist derzeit keine Schließfachbuchung möglich." />;
