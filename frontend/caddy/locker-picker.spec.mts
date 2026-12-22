@@ -180,7 +180,7 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByText('Jonas', { exact: true })).toBeVisible();
         await expect(page.getByText('101-07', { exact: true })).toBeVisible();
         await expect(page.getByText('1. Obergeschoss', { exact: true })).toBeVisible();
-        await expect(page.getByText('2027/28', { exact: true })).toBeVisible();
+        await expect(page.getByText('Schuljahr 2027/28', { exact: true })).toBeVisible();
         await expect(page.getByText(/20,00/)).toBeVisible();
         await expect(page.getByRole('button', { name: 'Bezahlung folgt in einem nächsten Schritt' })).toBeDisabled();
 
