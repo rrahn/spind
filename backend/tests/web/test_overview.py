@@ -9,14 +9,18 @@ from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.booking.models import (
+    AccessCredential,
     Booking,
     ClassGroup,
     Hold,
     Locker,
     LockerSlot,
+    LockerUnit,
+    PaymentAttempt,
     Pupil,
     School,
     SchoolYear,
+    SupportTicket,
     User,
 )
 
@@ -215,3 +219,65 @@ def test_dashboard_seed_reruns_after_rollover():
         Booking.objects.filter(pupil=mila, school_year=year, status=Booking.Status.CONFIRMED).count() <= 1
         for year in SchoolYear.objects.filter(school=mila.school)
     )
+
+
+class TestDashboardSeedRerun:
+    @pytest.fixture
+    def upcoming(self):
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+        return Booking.objects.get(
+            pupil__first_name="Mila", slot__locker__unit__number=101, slot__locker__compartment=3,
+        ).school_year
+
+    def test_keeps_a_guardian_booking_on_a_compartment_the_neighbours_would_take(self, upcoming):
+        neighbour_booking = Booking.objects.get(pupil__first_name="Nachbarkind 1", school_year=upcoming)
+        slot, hold = neighbour_booking.slot, neighbour_booking.hold
+        neighbour_booking.delete()
+        hold.delete()
+        jonas = Pupil.objects.get(first_name="Jonas")
+        claim = {"slot": slot, "pupil": jonas, "school_year": upcoming, "class_label": "6A"}
+        jonas_hold = Hold.objects.create(**claim, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
+        Booking.objects.create(**claim, hold=jonas_hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
+
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+
+        assert Booking.objects.get(slot=slot, status=Booking.Status.CONFIRMED).pupil == jonas
+
+    def test_leaves_a_compartment_a_guardian_is_reserving_to_them(self, upcoming):
+        neighbour_booking = Booking.objects.get(pupil__first_name="Nachbarkind 1", school_year=upcoming)
+        slot, hold = neighbour_booking.slot, neighbour_booking.hold
+        neighbour_booking.delete()
+        hold.delete()
+        jonas = Pupil.objects.get(first_name="Jonas")
+        Hold.objects.create(
+            slot=slot, pupil=jonas, school_year=upcoming, class_label="6A",
+            expires_at=timezone.now() + timedelta(minutes=30), status=Hold.Status.ACTIVE,
+        )
+
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+
+        assert not Booking.objects.filter(slot=slot, status=Booking.Status.CONFIRMED).exists()
+
+    def test_removes_only_stale_units_with_everything_that_references_them(self, upcoming, inventory):
+        retained = LockerUnit.objects.get(floor__school=upcoming.school, number=1)
+        stale = LockerUnit.objects.create(floor=retained.floor, number=999)
+        slot = LockerSlot.objects.create(locker=Locker.objects.create(unit=stale, compartment=1), school_year=upcoming)
+        pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=upcoming.school, first_name="Stale", last_name="Beispiel")
+        claim = {"slot": slot, "pupil": pupil, "school_year": upcoming, "class_label": "6A"}
+        hold = Hold.objects.create(**claim, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
+        payment = PaymentAttempt.objects.create(hold=hold, provider="demo", amount_cents=2000, currency="EUR")
+        booking = Booking.objects.create(**claim, hold=hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
+        credential = AccessCredential.objects.create(booking=booking)
+        ticket = SupportTicket.objects.create(booking=booking, opened_by=inventory["pupil"].guardian, message="Stuck")
+
+        for _ in range(2):
+            call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+
+        for model, pk in [
+            (LockerUnit, stale.pk), (LockerSlot, slot.pk), (Hold, hold.pk), (PaymentAttempt, payment.pk),
+            (Booking, booking.pk), (AccessCredential, credential.pk), (SupportTicket, ticket.pk),
+        ]:
+            assert not model.objects.filter(pk=pk).exists()
+        assert LockerUnit.objects.filter(pk=retained.pk).exists()
+        assert Locker.objects.filter(pk=inventory["locker"].pk).exists()
+        assert Booking.objects.filter(pupil__first_name="Mila", school_year=upcoming, status=Booking.Status.CONFIRMED).exists()
