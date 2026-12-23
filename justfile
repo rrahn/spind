@@ -161,8 +161,9 @@ test-db-seed: test-db-up
     cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web seed_dashboard_scenarios
 
 # Seed synthetic guardians, a demo school with a released school year and a sample family into the running stack.
-seed:
-    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
+# `just seed --ras-test-locks` also assigns three booked lockers to the RAS test locks (needs RAS_API_KEY).
+seed *args:
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios {{args}}
 
 # Interactive DB schema diagram -> build/db-schema.html (source: branch = this checkout's migrations, live = running stack).
 db-schema source="branch":

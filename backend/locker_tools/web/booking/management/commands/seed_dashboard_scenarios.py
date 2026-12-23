@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from locker_tools.web.apps import code_systems
 from locker_tools.web.booking.models import (
     AccessCredential,
     Booking,
@@ -37,19 +38,30 @@ def label(start):
 
 
 COMPARTMENTS_PER_UNIT = 12
+# Mila's past, running and upcoming lockers -> the locks of the RAS test account.
+RAS_TEST_LOCKS = {(1, 4): "394166", (101, 2): "394167", (101, 3): "394168"}
 
 
 class Command(BaseCommand):
     help = "Seed a demo school, released next school year and a synthetic family for the guardian dashboard."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--ras-test-locks", action="store_true",
+            help="Assign Mila's three booked lockers to the RAS test locks 394166-394168 (needs RAS_API_KEY).",
+        )
+
     def handle(self, *args, **options):
         if not settings.DEBUG and not os.environ.get("DJANGO_SETTINGS_MODULE", "").endswith("settings_test"):
             raise CommandError("Refusing to seed synthetic data outside debug or test settings.")
+        # Startup refuses lockers assigned to an unregistered code system.
+        if options["ras_test_locks"] and "RasCodeSystem" not in code_systems():
+            raise CommandError("--ras-test-locks needs RAS_API_KEY, otherwise the server refuses to start.")
         call_command("seed_auth_scenarios", stdout=self.stdout)
         with transaction.atomic():
-            self.seed()
+            self.seed(ras_test_locks=options["ras_test_locks"])
 
-    def seed(self):
+    def seed(self, ras_test_locks=False):
         now = timezone.now()
         today = timezone.localdate()
         current = today.year if today.month >= 8 else today.year - 1
@@ -187,6 +199,10 @@ class Command(BaseCommand):
         book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
         book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
         book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
+        if ras_test_locks:
+            for key, lock_ref in RAS_TEST_LOCKS.items():
+                Locker.objects.filter(pk=lockers[key].pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
+            self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS.values())} assigned to Mila's lockers")
         self.stdout.write(f"{school.name}: {past.label} in the history, {this.label} running, {upcoming.label} released")
         self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {this.label} and {upcoming.label}, Jonas can still book")
 

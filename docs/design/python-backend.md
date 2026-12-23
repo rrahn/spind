@@ -367,7 +367,10 @@ Re-run `just up` after changing Python code: this initial image does not bind-mo
 the host package/virtualenv. No synthetic inventory is seeded automatically. `just seed` adds a demo school
 with two history years and a released current year; for
 `verified-parent@example.invalid` Mila is booked for the released year and Jonas can still book; otherwise create staff-managed reference data
-through the Python API before adding pupils.
+through the Python API before adding pupils. With `RAS_API_KEY` set,
+`just seed --ras-test-locks` also assigns Mila's three booked lockers to the RAS
+test locks 394166–394168. This lets you read and advance real test-lock codes
+manually. Without this option, seeded lockers keep no code system.
 
 For host-side targeted tests, prefer `just test-db tests/web/test_accounts.py -k signup`:
 it needs only Docker and uv, not the compose stack. `just test-db-seed` stores
