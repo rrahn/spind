@@ -68,20 +68,30 @@ class SumUpPaymentProvider:
         if checkout.merchant_code != self.merchant_code:
             logger.error("SumUp checkout %s belongs to merchant %s, not %s.", payment_id, checkout.merchant_code, self.merchant_code)
             raise ProviderUnavailable(f"SumUp checkout {payment_id} belongs to another merchant.")
-        status = STATUSES.get(checkout.status or "")
-        amount_cents = minor_units(checkout.amount)
-        if status is None or amount_cents is None or not (checkout.id and checkout.checkout_reference and checkout.currency):
+        result = readable_payment_result(checkout)
+        if result is None:
             raise ProviderUnavailable(f"SumUp checkout {payment_id} has no readable status, amount or reference.")
-        return PaymentResult(
-            id=checkout.id, reference=checkout.checkout_reference, status=status, amount_cents=amount_cents,
-            currency=checkout.currency,
-        )
+        return result
 
 
 def provider_payment(checkout: Checkout | CheckoutSuccess) -> ProviderPayment:
     if not checkout.id or not checkout.hosted_checkout_url:
         raise ProviderUnavailable(f"SumUp checkout {checkout.id!r} has no hosted payment page.")
     return ProviderPayment(id=checkout.id, pay_url=checkout.hosted_checkout_url)
+
+
+def readable_payment_result(checkout: Checkout | CheckoutSuccess) -> PaymentResult | None:
+    """The checkout as a payment result, or None if it lacks a known status, a whole-cent amount, or its identifiers."""
+    status = STATUSES.get(checkout.status or "")
+    amount_cents = minor_units(checkout.amount)
+    if status is None or amount_cents is None:
+        return None
+    if not (checkout.id and checkout.checkout_reference and checkout.currency):
+        return None
+    return PaymentResult(
+        id=checkout.id, reference=checkout.checkout_reference, status=status, amount_cents=amount_cents,
+        currency=checkout.currency,
+    )
 
 
 def minor_units(amount: float | None) -> int | None:
