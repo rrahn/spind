@@ -26,6 +26,10 @@ jobs:
       POSTGRES_PASSWORD: ci-only-edge-smoke-password
       APP_PORT: "3100"
       MAIL_PORT: "8125"
+      SUMUP_API_KEY: ${{ secrets.SUMUP_SANDBOX_API_KEY }}
+      SUMUP_MERCHANT_CODE: ${{ secrets.SUMUP_SANDBOX_MERCHANT_CODE }}
+      # Fork pull requests get no secrets; the sandbox payment test is skipped there.
+      SUMUP_SANDBOX_E2E: ${{ secrets.SUMUP_SANDBOX_API_KEY != '' && secrets.SUMUP_SANDBOX_MERCHANT_CODE != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-frontend
@@ -33,10 +37,19 @@ jobs:
         run: yarn playwright install --with-deps chromium
       - name: Start edge smoke-test stack
         run: docker compose -f docker-compose.dev.yml up --build --wait --wait-timeout 600
+      - name: Seed the guardian scenarios for the sandbox payment test
+        run: docker compose -f docker-compose.dev.yml exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
       - name: Smoke-test edge routing, CSRF, exposure and network isolation
         run: yarn test:edge
       - name: Test guardian signup, verification and login through Caddy
-        run: yarn test:browser
+        run: yarn test:browser --reporter=list,html --trace=retain-on-failure
+      - name: Keep the browser test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7
       # The runner is discarded afterwards, so no teardown; keep logs for failures.
       - name: Show stack logs
         if: failure()
