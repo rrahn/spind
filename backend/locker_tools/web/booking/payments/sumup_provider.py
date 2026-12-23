@@ -14,7 +14,7 @@ from .provider_unavailable import ProviderUnavailable
 logger = logging.getLogger(__name__)
 CONFLICT = 409
 # FAILED only means the last try was declined: the hosted checkout stays payable.
-STATUSES = {
+PAYMENT_STATUS_BY_SUMUP_STATUS = {
     "PENDING": PaymentStatus.OPEN, "FAILED": PaymentStatus.DECLINED, "PAID": PaymentStatus.PAID,
     "EXPIRED": PaymentStatus.CLOSED,
 }
@@ -82,7 +82,7 @@ def provider_payment(checkout: Checkout | CheckoutSuccess) -> ProviderPayment:
 
 def readable_payment_result(checkout: Checkout | CheckoutSuccess) -> PaymentResult | None:
     """The checkout as a payment result, or None if it lacks a known status, a whole-cent amount, or its identifiers."""
-    status = STATUSES.get(checkout.status or "")
+    status = PAYMENT_STATUS_BY_SUMUP_STATUS.get(checkout.status or "")
     amount_cents = minor_units(checkout.amount)
     if status is None or amount_cents is None:
         return None
