@@ -34,7 +34,11 @@ def start_checkout(user: User, hold_id: UUID, provider: PaymentProvider) -> tupl
             status=PaymentAttempt.Status.UNKNOWN,
         )
         raise
-    return record_checkout(attempt, payment), hold
+    recorded = record_checkout(attempt, payment)
+    if recorded.status != PaymentAttempt.Status.PENDING:
+        # The deadline passed while the provider answered and the attempt was closed; its link must not be handed out.
+        raise HttpError(409, "This hold has expired. Choose a locker again.")
+    return recorded, hold
 
 
 @transaction.atomic

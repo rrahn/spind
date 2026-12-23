@@ -32,6 +32,26 @@ services:
       retries: 30
       start_period: 30s
 
+  # Books paid and closes ended payments of guardians who never came back from SumUp.
+  payments-reconciler:
+    build: ../backend
+    networks: [data, payments]
+    command: ["sh", "-c", "while true; do uv run --no-sync locker-web reconcile_payments; sleep 60; done"]
+    environment:
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
+      SUMUP_API_KEY: ${SUMUP_API_KEY:-}
+      SUMUP_MERCHANT_CODE: ${SUMUP_MERCHANT_CODE:-}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-lockerdb}
+      POSTGRES_USER: ${POSTGRES_USER:-locker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      LOCKER_FRONTEND_URL: http://localhost:${APP_PORT:-3000}
+    depends_on:
+      backend:
+        condition: service_healthy
+
   postgres:
     image: postgres:17-alpine
     networks: [data]
@@ -95,7 +115,7 @@ networks:
     internal: true
   data:
     internal: true
-  # Outbound only, for the backend to reach SumUp; no other service joins it.
+  # Outbound only, for the backend and the payments reconciler to reach SumUp.
   payments:
   # Docker needs a non-internal network to publish Mailpit's loopback inbox.
   inbox:

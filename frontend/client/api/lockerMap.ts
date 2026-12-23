@@ -12,7 +12,8 @@ export type MapRoom = {
     suggestion: RoomSuggestion | null;
     nearby_unit_ids: string[];
 };
-export type ActiveHold = { id: string; locker_id: string; expires_at: string };
+// payment_pending: the guardian paid at SumUp; the hold now ends only with SumUp's answer, never by release or deadline.
+export type ActiveHold = { id: string; locker_id: string; expires_at: string; payment_pending: boolean };
 export type LockerMap = {
     school_year: { id: string; label: string; price_cents: number; currency: string };
     pupil: { id: string; first_name: string; class_label: string };
@@ -79,7 +80,7 @@ export async function reserveLocker(pupilId: string, lockerId: string): Promise<
         const response = await post('/api/v1/holds', { pupil_id: pupilId, locker_id: lockerId });
         if (response.ok) {
             const hold = await response.json();
-            return { kind: 'ok', hold: { id: hold.id, locker_id: hold.locker_id, expires_at: hold.expires_at } };
+            return { kind: 'ok', hold: { id: hold.id, locker_id: hold.locker_id, expires_at: hold.expires_at, payment_pending: false } };
         }
         if (response.status === 401) return { kind: 'signed-out' };
         if (response.status === 409 || response.status === 422) return { kind: 'rejected', detail: await detail(response) };

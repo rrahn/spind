@@ -86,6 +86,7 @@ class TestLockerMap:
         data = response.json()
         assert statuses(data) == {1: "held_by_pupil", 2: "taken", 3: "taken", 4: "out_of_service", 5: "free"}
         assert data["hold"]["locker_id"] == str(inventory["locker"].pk)
+        assert data["hold"]["payment_pending"] is False
         assert "Other" not in response.content.decode() and str(other_guardian.pk) not in response.content.decode()
 
     def test_suggests_the_closest_free_compartment_and_ranks_the_floor_units_by_distance(self, client, inventory):

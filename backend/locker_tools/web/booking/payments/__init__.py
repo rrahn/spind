@@ -1,4 +1,4 @@
-from .check_payment import check_payment
+from .check_payment import check_attempt, check_payment
 from .checked_payment import CheckedPayment
 from .payment_outcome import PaymentOutcome
 from .payment_result import PaymentResult
@@ -19,6 +19,7 @@ __all__ = [
     "ProviderPayment",
     "ProviderUnavailable",
     "SumUpPaymentProvider",
+    "check_attempt",
     "check_payment",
     "payment_provider",
     "require_payment_settings",

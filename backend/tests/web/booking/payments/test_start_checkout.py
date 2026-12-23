@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,6 +23,7 @@ class ScriptedProvider:
     def __init__(self) -> None:
         self.failures: list[Exception] = []
         self.created: list[dict[str, Any]] = []
+        self.while_starting: Callable[[], object] = lambda: None
 
     def start_payment(
         self, reference: str, amount_cents: int, currency: str, *, valid_until: datetime, description: str,
@@ -31,6 +33,7 @@ class ScriptedProvider:
             "reference": reference, "amount_cents": amount_cents, "currency": currency, "valid_until": valid_until,
             "redirect_url": redirect_url,
         })
+        self.while_starting()
         if self.failures:
             raise self.failures.pop(0)
         return self.payment(reference)
@@ -151,6 +154,20 @@ class TestCheckoutRecovery:
         assert [call["reference"] for call in provider.created] == [str(attempt.pk)] * 2
 
 
+    def test_checkout_answered_after_its_attempt_was_closed_hands_out_no_payment_link(
+        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider,
+    ) -> None:
+        # SumUp answers slowly while the deadline passes and reconciling closes the attempt that has no link yet.
+        hold = hold_locker(client, inventory["pupil"], inventory["locker"])
+        provider.while_starting = lambda: PaymentAttempt.objects.filter(hold=hold).update(status="failed")
+
+        response = checkout(client, hold)
+
+        assert response.status_code == 409
+        assert "checkout_url" not in response.json()
+        assert PaymentAttempt.objects.get(hold=hold).checkout_url == ""
+
+
 class TestCheckoutRejections:
     @pytest.mark.parametrize("change", [
         {"expires_at": timezone.now() - timedelta(seconds=1)},
@@ -252,6 +269,7 @@ class TestHoldWithOpenPaymentAttempt:
 
         assert own["units"][0]["compartments"][0]["status"] == "held_by_pupil"
         assert own["hold"]["id"] == str(hold.pk)
+        assert own["hold"]["payment_pending"] is True
         assert other["units"][0]["compartments"][0]["status"] == "taken"
 
     def test_hold_is_not_reported_as_expired(self, client: Client, hold: Hold) -> None:

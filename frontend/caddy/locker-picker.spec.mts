@@ -253,6 +253,30 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('alert')).toContainText('Es gibt keine aktive Reservierung');
     });
 
+    test('waits for SumUp instead of offering release or running out while a payment is pending', async ({ page }) => {
+        await page.clock.install();
+        const map = withHold(demoLockerMap(), 'l101-7', new Date(Date.now() + 5 * 60000).toISOString(), true);
+        let booked = false;
+        await page.route('**/api/v1/pupils/p1/locker-map', route => (booked
+            ? route.fulfill({ status: 409, json: { detail: 'This pupil already has a booking for the released school year.' } })
+            : route.fulfill({ json: map })));
+        await page.goto('/konto/schliessfach/p1');
+
+        await expect(page.getByText(/Zahlung für Jonas läuft/)).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Zur Bezahlung' })).toBeVisible();
+        await page.clock.fastForward(6 * 60000);
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByText(/Zahlung für Jonas läuft/)).toBeVisible();
+        // SumUp takes no payment after the deadline; the checkout would only be refused.
+        await expect(page.getByRole('button', { name: 'Zur Bezahlung' })).toHaveCount(0);
+
+        booked = true;
+        await page.getByRole('button', { name: 'Status aktualisieren' }).click();
+        await expect(page.getByRole('alert')).toContainText('es ist schon ein Fach gebucht');
+        await expect(page.getByRole('main').getByRole('link', { name: 'Zur Übersicht' })).toBeVisible();
+    });
+
     test('tells the guardian when someone else reserved the locker first and keeps them on the floor', async ({ page }) => {
         let map = demoLockerMap();
         await serveMap(page, () => map);

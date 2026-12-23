@@ -88,7 +88,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
 | Verified guardian | `POST /api/v1/payment-attempts/{id}/check`: ask the provider about an own payment attempt and apply a definite outcome; returns the attempt `id`, `status` (`booked`, `pending`, `failed` or `closed`), `checkout_url` and `booking_id` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
-| Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
+| Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold with `payment_pending` while it has an open payment attempt; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
 Exact payloads and response schemas are in OpenAPI. Staff creates return the new
 UUID. Collection reads for pupils, holds, bookings and support return
@@ -126,7 +126,7 @@ class changes do not rewrite claims or the booking history.
 It returns the hold UUID, locker/pupil/year UUIDs, class label, status and absolute expiry.
 Release through `POST /api/v1/holds/{id}/release` with an empty object.
 
-- Selection expires exactly 30 minutes after the database-clock selection time.
+- Selection expires exactly 15 minutes after the database-clock selection time.
   Retrying the same pupil/locker returns the existing hold without extending it,
   even if the pupil's class changed since; the class check applies to new selections.
 - Acquire/release lock the school year first, then the relevant records, inside
@@ -156,7 +156,8 @@ called, outside any database transaction. Repeating the call returns the stored
 checkout without contacting the provider. If the provider is unreachable or gives no
 definite answer, the attempt becomes `unknown` and the call returns 503; a retry
 starts the payment again with the same reference, and the provider returns the
-checkout it already has for it.
+checkout it already has for it. If the attempt was closed while the provider
+answered, the call returns 409 and hands out no link.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
@@ -173,11 +174,19 @@ releasing:
 | paid, but mismatching or booking invalid | `pending` | none; error logged, the next check retries |
 | declined | `failed` | none; the guardian may retry at the same `checkout_url` |
 | closed | `closed` | attempt `failed`, hold `expired` after its deadline, otherwise `released` |
-| open, or no checkout created yet | `pending` | none |
+| open | `pending` | none |
+| not asked: no checkout created yet, before the hold deadline | `pending` | none |
+| not asked: no checkout created yet, after the hold deadline | `closed` | attempt `failed`, hold `expired` |
 | no answer | 503 | none |
 
 An attempt already `succeeded` or `failed` answers from the database without
 asking the provider, so repeated checks converge on one booking.
+
+`locker-web reconcile_payments` applies the same check to every open attempt, for
+guardians who never come back from SumUp, and prints how many were booked, closed,
+still open or unanswered. An attempt the provider does not answer for is retried on
+the next run. Development Compose runs it every minute in the `payments-reconciler`
+service; production scheduling and alerting are not set up yet (#143).
 
 The provider is SumUp Hosted Checkout, reached through the `sumup` SDK behind the
 `PaymentProvider` port. The reference is SumUp's `checkout_reference`; a 409 for an
@@ -323,10 +332,10 @@ credentials.
 ## Explicitly not finished
 
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
-  (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
+  (kept on the `backup/legacy-express-mysql` branch); the 15-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- Webhooks, refunds, releasing a hold with an open attempt and reconciling
-  attempts nobody checks. Bookings are created only by a verified payment check; there is no
+- Webhooks and refunds. A hold with an open attempt cannot be released; the
+  payment is left to SumUp. Bookings are created only by a verified payment check; there is no
   create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
