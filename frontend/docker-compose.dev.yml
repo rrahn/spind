@@ -1,7 +1,7 @@
 services:
   backend:
     build: ../backend
-    networks: [api, data]
+    networks: [api, data, payments]
     environment:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
@@ -95,5 +95,7 @@ networks:
     internal: true
   data:
     internal: true
+  # Outbound only, for the backend to reach SumUp; no other service joins it.
+  payments:
   # Docker needs a non-internal network to publish Mailpit's loopback inbox.
   inbox:
