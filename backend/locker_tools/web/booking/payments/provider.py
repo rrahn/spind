@@ -1,21 +1,23 @@
 from datetime import datetime
 from typing import Protocol
 
-from .checkout import ProviderCheckout
+from .provider_payment import ProviderPayment
 
 
 class PaymentProvider(Protocol):
-    """Port to a hosted-checkout payment provider.
+    """Port to a hosted payment provider.
 
-    Implementations raise ``DuplicateCheckout`` when the reference is already taken and
-    ``ProviderUnavailable`` on timeouts, transport errors or other ambiguous failures.
+    Implementations raise ``ProviderUnavailable`` on timeouts, transport errors or any other answer that does not
+    say for sure what the provider holds for a reference.
     """
 
     name: str
 
-    def create_checkout(
+    def start_payment(
         self, reference: str, amount_cents: int, currency: str, *, valid_until: datetime, description: str,
-        redirect_url: str, return_url: str | None,
-    ) -> ProviderCheckout: ...
+        redirect_url: str,
+    ) -> ProviderPayment:
+        """Start the payment for ``reference``, or return the one already started for it."""
+        ...
 
-    def find_checkout_by_reference(self, reference: str) -> ProviderCheckout | None: ...
+    def find_payment(self, reference: str) -> ProviderPayment | None: ...

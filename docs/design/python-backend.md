@@ -154,17 +154,24 @@ attempt whose id is the provider reference; it is saved before the provider is
 called, outside any database transaction. Repeating the call returns the stored
 checkout without contacting the provider. If the provider is unreachable or gives no
 definite answer, the attempt becomes `unknown` and the call returns 503; a retry
-creates the checkout again with the same reference and, if the provider reports it
-as a duplicate, looks it up by that reference.
+starts the payment again with the same reference, and the provider returns the
+checkout it already has for it.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
 expired, and cannot be released (409). Resolving attempts comes with payment
 confirmation.
 
-`PAYMENT_PROVIDER` selects the provider. The only option, `fake`, makes no network
-calls: checkout id `fake-<reference>` and URL
-`{LOCKER_FRONTEND_URL}/konto/testzahlung/<reference>`.
+The provider is SumUp Hosted Checkout, reached through the `sumup` SDK behind the
+`PaymentProvider` port. The reference is SumUp's `checkout_reference`; a 409 for an
+existing reference is answered by listing checkouts with that reference. Server
+errors, rate limits, rejected credentials, timeouts and a checkout without a hosted
+payment page all count as no definite answer. `SUMUP_API_KEY` and
+`SUMUP_MERCHANT_CODE` configure the account. Without them the server refuses to
+start unless `DJANGO_DEBUG=true`; in development, paying then returns 503 before an
+attempt is saved. Use a sandbox key (`sup_sk_…`) outside production. Tests never
+reach SumUp, except an opt-in sandbox smoke test that runs when both variables are
+set in the environment.
 
 ### Authentication and agents
 
@@ -298,8 +305,8 @@ credentials.
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
   (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- The SumUp provider, webhooks, refunds, late-payment recovery and a paid booking
-  confirmation service; checkout runs against the fake provider only. There is no
+- Webhooks, refunds, late-payment recovery and a paid booking confirmation
+  service; checkout only starts the SumUp payment. There is no
   create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.

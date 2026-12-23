@@ -33,7 +33,7 @@ from .booking.overview import (
     guardian_school,
     selectable_school_years,
 )
-from .booking.payments import payment_provider, start_checkout
+from .booking.payments import ProviderUnavailable, payment_provider, start_checkout
 from .booking.services import (
     acquire_hold,
     database_now,
@@ -46,6 +46,13 @@ from .ras_simulator.api import router as ras_simulator_router
 
 api = NinjaAPI(title="School locker Python API", version="1", urls_namespace="api-v1", auth=django_auth)
 api.add_router("/ras-simulator", ras_simulator_router)
+
+
+@api.exception_handler(ProviderUnavailable)
+def payment_service_unavailable(request, exc):
+    return api.create_response(
+        request, {"detail": "The payment service is not available right now. Please try again in a moment."}, status=503,
+    )
 
 
 class SchoolIn(Schema):
