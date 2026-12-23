@@ -88,7 +88,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
 | Verified guardian | `POST /api/v1/payment-attempts/{id}/check`: ask the provider about an own payment attempt and apply a definite outcome; returns the attempt `id`, `status` (`booked`, `pending`, `failed` or `closed`), `checkout_url` and `booking_id` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
-| Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
+| Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold with `payment_pending` while its payment is open; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
 Exact payloads and response schemas are in OpenAPI. Staff creates return the new
 UUID. Collection reads for pupils, holds, bookings and support return
@@ -160,7 +160,19 @@ as a duplicate, looks it up by that reference.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
-expired, cannot be released (409), and its locker cannot be taken out of service.
+expired, and its locker cannot be taken out of service. The locker map marks such
+a hold with `payment_pending: true`.
+
+Releasing a hold with an open attempt first withdraws the payment: the provider
+deactivates the checkout (an attempt without a recorded checkout is looked up by
+its reference; none found closes it), then its state is applied like a check. An
+unpaid checkout closes the attempt and the release proceeds; a paid one books the
+locker and the release returns 409 "Already paid"; a checkout that stays payable
+returns 409 "Payment in progress"; no answer returns 503 and changes nothing.
+
+`manage.py reconcile_payments` withdraws every open attempt whose hold deadline
+has passed, so an attempt nobody checks still ends; unanswered attempts are retried
+on the next run. Nothing schedules it yet.
 
 `POST /api/v1/payment-attempts/{id}/check` resolves an attempt; 404 for another
 guardian's attempt. The provider is asked outside any database transaction and
@@ -321,9 +333,8 @@ credentials.
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
   (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- The SumUp provider, webhooks, refunds, releasing a hold with an open attempt
-  and reconciling attempts nobody checks; checkout runs against the fake provider
-  only. Bookings are created only by a verified payment check; there is no
+- The SumUp provider, webhooks, refunds and a schedule for `reconcile_payments`;
+  checkout runs against the fake provider only. Bookings are created only by a verified payment check; there is no
   create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
