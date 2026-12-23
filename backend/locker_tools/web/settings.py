@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.headless",
+    "locker_tools.web.apps.WebConfig",
     "locker_tools.web.booking",
     "locker_tools.web.ras_simulator",
 ]

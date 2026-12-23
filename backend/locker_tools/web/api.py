@@ -12,6 +12,7 @@ from ninja.pagination import paginate
 from ninja.security import django_auth
 from pydantic import Field, StringConstraints
 
+from .apps import code_systems
 from .booking.class_systems import class_system
 from .booking.locker_map import locker_map
 from .booking.models import (
@@ -101,7 +102,8 @@ class LockerIn(Schema):
     unit_id: UUID
     compartment: int = Field(ge=1)
     serviceable: bool = True
-    vendor_lock_id: str = Field(default="", max_length=100)
+    code_system: str = Field(default="", max_length=100)
+    lock_ref: str = Field(default="", max_length=100)
 
 
 class PupilIn(Schema):
@@ -461,9 +463,11 @@ def add_unit(request, payload: UnitIn):
 
 
 @api.post("/lockers", response=IdOut)
-def add_locker(request, payload: LockerIn):
+def add_locker(request: HttpRequest, payload: LockerIn) -> Locker:
     staff(request)
     get_object_or_404(LockerUnit, pk=payload.unit_id)
+    if payload.code_system and payload.code_system not in code_systems():
+        raise HttpError(422, "Unknown locker code system.")
     return create(Locker, payload.model_dump())
 
 
