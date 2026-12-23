@@ -591,7 +591,7 @@ def test_hold_shape_duration_retry_and_release(client, inventory):
     data = response.json()
     assert set(data) == {"id", "locker_id", "pupil_id", "school_year_id", "class_label", "expires_at", "status"}
     stored = Hold.objects.get(pk=data["id"])
-    assert abs((stored.expires_at - stored.created_at).total_seconds() - 1800) < 1
+    assert abs((stored.expires_at - stored.created_at).total_seconds() - 900) < 1
     assert hold(client, inventory).json() == data
     assert client.get("/api/v1/holds").json()["items"][0] == data
     released = post(client, f"/api/v1/holds/{stored.pk}/release", {})

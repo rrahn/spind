@@ -74,7 +74,7 @@ def acquire_hold(user: User, pupil_id: UUID, locker_id: UUID) -> Hold:
     if Hold.objects.filter(slot=slot, status=Hold.Status.ACTIVE).exists():
         raise HttpError(409, "This locker was selected by someone else. Choose another locker.")
     return Hold.objects.create(
-        slot=slot, pupil=pupil, school_year=year, class_label=current_class.label, expires_at=now + timedelta(minutes=30),
+        slot=slot, pupil=pupil, school_year=year, class_label=current_class.label, expires_at=now + timedelta(minutes=15),
     )
 
 

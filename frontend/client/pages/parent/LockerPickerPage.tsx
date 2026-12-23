@@ -239,7 +239,7 @@ export default function LockerPickerPage() {
             setSelectedId(undefined);
             setResult(current => (current?.kind === 'ok' ? { kind: 'ok', map: withOwnHold(current.map, outcome.hold) } : current));
             const fresh = await refresh();
-            const reserved = `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 30 Minuten ab.`;
+            const reserved = `Fach ${selected.label} ist jetzt für ${m.pupil.first_name} reserviert. Schließe die Bezahlung innerhalb von 15 Minuten ab.`;
             setNotice(fresh.kind === 'ok' ? { tone: 'info', text: reserved } : { tone: 'error', text: `${reserved} ${STALE_MAP}`, retry: true });
         } else if (outcome.kind === 'rejected') {
             setSelectedId(undefined);

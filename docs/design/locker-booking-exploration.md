@@ -26,7 +26,7 @@ Related documents:
 | Operator | The Förderverein, rather than assuming the school is the contracting operator. Controller and data-sharing roles still need confirmation. |
 | Booking method | Parents choose immediately. Keep the existing assignment optimiser only as an administrative tool, not a mandatory cutoff phase. |
 | Rental period | One child, one locker, one specific school year. Renewal is a separate booking. |
-| Hold deadline | **30 minutes from locker selection, with no automatic extension.** This supersedes the original 15-minute requirement. |
+| Hold deadline | **15 minutes from locker selection, with no automatic extension.** An open payment keeps the locker held until SumUp answers ([ADR 0004](../adr/0004-booking-states-and-sumup-payment.md)), so the deadline only bounds choosing and starting to pay. |
 | Late payment | Recovery/refund handling, never taking a locker from another booking. |
 | Python backend | Subsequently approved: Django + Django Ninja + Django ORM + django-allauth; retain React and add PostgreSQL alongside the existing prototype. |
 | Class placement | Parents normally know the upcoming class, such as 7N or Q1. Collect the school-year-specific class, not merely a numeric grade. |
@@ -88,7 +88,7 @@ The existing untracked roster HTML was not read or modified.
 | [#35](https://github.com/rrahn/spind/issues/35) (multi-tenancy) | Multi-school product is not yet a requirement. Keep site identity explicit; do not claim isolation from an unused tenant column. Revisit before a second operator/site. |
 | [#36](https://github.com/rrahn/spind/issues/36) (production) | Retain HTTPS proxy, private database, backups, CI. An authenticated HTTPS API must be reachable by authorised agents; that is different from exposing its container port directly. |
 | [#37](https://github.com/rrahn/spind/issues/37) (future portal/terminal/RFID) | Parent portal and support are now core. Terminal payments, bank reconciliation and RFID remain separate future options. RAS code allocation is not the same as live RFID control. |
-| [#18](https://github.com/rrahn/spind/issues/18) (closed 15-minute timeout), [#2](https://github.com/rrahn/spind/issues/2), [#3](https://github.com/rrahn/spind/issues/3) | Keep previous flow intent but supersede timeout with 30 minutes and test server deadlines, not just UI timers. |
+| [#18](https://github.com/rrahn/spind/issues/18) (closed 15-minute timeout), [#2](https://github.com/rrahn/spind/issues/2), [#3](https://github.com/rrahn/spind/issues/3) | Keep previous flow intent with a 15-minute timeout and test server deadlines, not just UI timers. |
 | [#1](https://github.com/rrahn/spind/issues/1) and closed UI fixes #6/#9/#10/#12/#15/#16/#17 | Preserve contact validation, keyboard interaction, responsive behaviour, and error clarity when redesigning. Verified identity and persistent child profiles are new scope. |
 
 ## 3. Proposed abstraction model
@@ -174,7 +174,7 @@ permission to replace the current occupant's code today. Avoid one giant
 2. In a short transaction, lock the relevant allocation slot, evaluate its claim
    and expiry using the database clock, and check maintenance/term eligibility.
 3. If available, persist one hold with an unguessable identifier, owner, pupil,
-   target school year, and deadline = selection time + 30 minutes.
+   target school year, and deadline = selection time + 15 minutes.
 4. Otherwise return HTTP 409 with a stable conflict code and a clear instruction
    to choose another locker. Do not expose another family's identity.
 5. Return the authoritative deadline and summary for the sidebar.
@@ -217,9 +217,9 @@ manual exception queues. Start with PostgreSQL-backed work if volume permits;
 Redis/Celery is not mandatory just to deliver a small-school monolith. Do not
 use in-request background callbacks for financially important durable work.
 
-SumUp checkout expiry is measured from checkout creation; the hold deadline is
-measured from selection. Both being 30 minutes does not make them identical.
-Payment initiation does not extend the agreed hold. Agree the parent-facing late
+The SumUp checkout is valid until the hold deadline, measured from selection.
+Payment initiation does not extend the agreed hold, but an open payment keeps
+the locker held until SumUp answers. Agree the parent-facing late
 payment/refund explanation and operational refund workflow before launch.
 
 ### C. View and change a code
@@ -401,7 +401,7 @@ PostgreSQL listener belongs in the production topology.
 | 2. Foundation and local Compose | Chosen Python framework, PostgreSQL, explicit migrations, Caddy/Vite development paths, worker/email infrastructure | One-command dev startup, health checks, migration/backup restore smoke tests; no live PII. |
 | 3. Identity and ownership | Verified email, sign-in/out/reset, child profiles, staff roles/MFA | Tests for guardian isolation, token expiry, account enumeration, CSRF, staff permissions and recovery. |
 | 4. Reference data and import | School years, class-room placement, geometry, compartments, maintenance, legacy importer | Repeatable validated imports; no overwritten active claims; fixtures for 7A/7B and Q1. |
-| 5. End-to-end unpaid booking | Accessible picker, sidebar, persisted 30-minute holds, window control | Real PostgreSQL race tests: exactly one winner; losers receive 409; deadlines work with worker stopped and browser closed. |
+| 5. End-to-end unpaid booking | Accessible picker, sidebar, persisted 15-minute holds, window control | Real PostgreSQL race tests: exactly one winner; losers receive 409; deadlines work with worker stopped and browser closed. |
 | 6. Payment | SumUp sandbox, checkout/reconciliation, durable paid-booking transition, late payment/refund exceptions | Duplicate/out-of-order/missing callbacks, mismatched amounts, provider timeouts and late payment cannot double-allocate or silently lose money. |
 | 7. Lock access | RAS adapter, pending/ready/error dashboard, explicit reveal/rotation | Tested on vendor sandbox and real lock; old-code/sequence behaviour documented; retries/unknown outcomes do not accidentally issue conflicting codes. |
 | 8. Operations | Staff dashboard, support/email, defects, closure, class-room management, audit and exception handling | A damaged paid locker and failed provisioning have visible recovery workflows; no credentials in notifications. |

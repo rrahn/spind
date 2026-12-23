@@ -126,7 +126,7 @@ class changes do not rewrite claims or the booking history.
 It returns the hold UUID, locker/pupil/year UUIDs, class label, status and absolute expiry.
 Release through `POST /api/v1/holds/{id}/release` with an empty object.
 
-- Selection expires exactly 30 minutes after the database-clock selection time.
+- Selection expires exactly 15 minutes after the database-clock selection time.
   Retrying the same pupil/locker returns the existing hold without extending it,
   even if the pupil's class changed since; the class check applies to new selections.
 - Acquire/release lock the school year first, then the relevant records, inside
@@ -332,7 +332,7 @@ credentials.
 ## Explicitly not finished
 
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
-  (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
+  (kept on the `backup/legacy-express-mysql` branch); the 15-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
 - Webhooks and refunds. A hold with an open attempt cannot be released; the
   payment is left to SumUp. Bookings are created only by a verified payment check; there is no

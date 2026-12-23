@@ -30,7 +30,7 @@ _Avoid_: Unit, box
 
 **Hold**:
 A temporary, exclusive reservation of a locker during the booking process,
-lasting 30 minutes from selection without automatic extension.
+lasting 15 minutes from selection without automatic extension.
 _Avoid_: Booking (a hold does not grant paid use)
 
 **Payment attempt**:

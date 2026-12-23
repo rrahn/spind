@@ -6,7 +6,7 @@ verified that SumUp reports the checkout as paid. There is no "awaiting
 payment" booking:
 
 ```text
-select locker ──> Hold active (exclusive reservation, expires_at = selection + 30 min)
+select locker ──> Hold active (exclusive reservation, expires_at = selection + 15 min)
                     │ "Bezahlen": create PaymentAttempt and SumUp checkout
                     │ valid_until = hold.expires_at; the hold can no longer be released
                     ├─ verified PAID ──> atomic local transaction:
