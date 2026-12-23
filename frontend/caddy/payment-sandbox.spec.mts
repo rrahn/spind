@@ -33,6 +33,7 @@ test('guardian pays a reserved locker with a sandbox card and sees it booked', a
         await page.getByLabel('Passwort', { exact: true }).fill('Synthetic-scenario-password-2027');
         await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
         await page.locator('.pp-compact-availability', { hasText: 'Jonas' }).getByRole('button', { name: 'Schließfach buchen' }).click();
+        await page.getByRole('button', { name: /^Fach .*, frei$/ }).first().click();
         await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
         await page.getByRole('button', { name: 'Weiter zur Bezahlung' }).click();
         await page.getByRole('button', { name: 'Bezahlen' }).click();

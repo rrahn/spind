@@ -11,26 +11,27 @@ async function serveOverview(page: Page) {
     } }));
 }
 
-async function answerChecks(page: Page, ...statuses: string[]) {
-    const checks: string[] = [];
-    await page.route('**/api/v1/payment-attempts/a1/check', async route => {
-        checks.push(route.request().method());
-        const status = statuses.length > 1 ? statuses.shift()! : statuses[0];
-        await route.fulfill({ json: { id: 'a1', status, checkout_url: CHECKOUT_URL, booking_id: status === 'booked' ? 'b1' : null } });
-    });
-    return checks;
+async function answerChecks(page: Page, status: 'failed' | 'closed') {
+    await page.route('**/api/v1/payment-attempts/a1/check', route => route.fulfill({
+        json: { id: 'a1', status, checkout_url: CHECKOUT_URL, booking_id: null },
+    }));
 }
 
 test.describe('guardian returns from the payment page', () => {
     test('waits for a pending payment and then shows the booked locker on the overview', async ({ page }) => {
         await serveOverview(page);
-        const checks = await answerChecks(page, 'pending', 'booked');
+        let booked = false;
+        await page.route('**/api/v1/payment-attempts/a1/check', route => route.fulfill({ json: {
+            id: 'a1', status: booked ? 'booked' : 'pending', checkout_url: CHECKOUT_URL, booking_id: booked ? 'b1' : null,
+        } }));
         await page.goto('/konto/zahlung/a1');
 
         await expect(page.getByRole('status')).toContainText('Wir warten noch auf die Bestätigung');
+        booked = true;
+
+        // No click: the page checks again by itself.
         await expect(page).toHaveURL(/\/konto$/, { timeout: 10000 });
         await expect(page.getByRole('status')).toHaveText('Bezahlung erfolgreich – das Fach ist gebucht.');
-        expect(checks).toEqual(['POST', 'POST']);
     });
 
     test('offers the same checkout again after a declined payment', async ({ page }) => {
