@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Protocol
 
+from .payment_result import PaymentResult
 from .provider_payment import ProviderPayment
 
 
@@ -21,3 +22,5 @@ class PaymentProvider(Protocol):
         ...
 
     def find_payment(self, reference: str) -> ProviderPayment | None: ...
+
+    def payment_result(self, payment_id: str) -> PaymentResult: ...

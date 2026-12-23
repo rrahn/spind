@@ -1,15 +1,23 @@
 import logging
 from datetime import datetime
+from decimal import Decimal
 
 from sumup import APIError
 from sumup.checkouts import CheckoutsResource
 from sumup.types import Checkout, CheckoutSuccess
 
+from .payment_result import PaymentResult
+from .payment_status import PaymentStatus
 from .provider_payment import ProviderPayment
 from .provider_unavailable import ProviderUnavailable
 
 logger = logging.getLogger(__name__)
 CONFLICT = 409
+# FAILED only means the last try was declined: the hosted checkout stays payable.
+STATUSES = {
+    "PENDING": PaymentStatus.OPEN, "FAILED": PaymentStatus.DECLINED, "PAID": PaymentStatus.PAID,
+    "EXPIRED": PaymentStatus.CLOSED,
+}
 
 
 class SumUpPaymentProvider:
@@ -51,11 +59,34 @@ class SumUpPaymentProvider:
             raise unavailable(f"Finding payment {reference}", error) from error
         return provider_payment(checkouts[0]) if checkouts else None
 
+    def payment_result(self, payment_id: str) -> PaymentResult:
+        # A 404 for a checkout we created is no proof it is gone, so like any other error it is no definite answer.
+        try:
+            checkout = self.checkouts.get(payment_id)
+        except (APIError, ValueError) as error:
+            raise unavailable(f"Reading payment {payment_id}", error) from error
+        status = STATUSES.get(checkout.status or "")
+        amount_cents = minor_units(checkout.amount)
+        if status is None or amount_cents is None or not (checkout.id and checkout.checkout_reference and checkout.currency):
+            raise ProviderUnavailable(f"SumUp checkout {payment_id} has no readable status, amount or reference.")
+        return PaymentResult(
+            id=checkout.id, reference=checkout.checkout_reference, status=status, amount_cents=amount_cents,
+            currency=checkout.currency,
+        )
+
 
 def provider_payment(checkout: Checkout | CheckoutSuccess) -> ProviderPayment:
     if not checkout.id or not checkout.hosted_checkout_url:
         raise ProviderUnavailable(f"SumUp checkout {checkout.id!r} has no hosted payment page.")
     return ProviderPayment(id=checkout.id, pay_url=checkout.hosted_checkout_url)
+
+
+def minor_units(amount: float | None) -> int | None:
+    """SumUp's major-unit amount in cents, or None unless it is a whole number of cents."""
+    if amount is None:
+        return None
+    cents = Decimal(str(amount)) * 100
+    return int(cents) if cents == cents.to_integral_value() else None
 
 
 def unavailable(action: str, error: APIError | ValueError) -> ProviderUnavailable:

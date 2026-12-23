@@ -7,7 +7,13 @@ import httpx
 import pytest
 from sumup.checkouts import CheckoutsResource
 
-from locker_tools.web.booking.payments import ProviderPayment, ProviderUnavailable, SumUpPaymentProvider
+from locker_tools.web.booking.payments import (
+    PaymentResult,
+    PaymentStatus,
+    ProviderPayment,
+    ProviderUnavailable,
+    SumUpPaymentProvider,
+)
 
 Handler = Callable[[httpx.Request], httpx.Response]
 VALID_UNTIL = datetime(2026, 9, 1, 12, 30, tzinfo=UTC)
@@ -125,3 +131,28 @@ class TestFindPayment:
     def test_failed_lookup_is_unavailable(self, handler: Handler) -> None:
         with pytest.raises(ProviderUnavailable):
             SumUpDouble(handler).provider().find_payment("ref-2")
+
+
+class TestPaymentResult:
+    @pytest.mark.parametrize(("sumup_status", "status"), [
+        ("PENDING", PaymentStatus.OPEN), ("FAILED", PaymentStatus.DECLINED), ("PAID", PaymentStatus.PAID),
+        ("EXPIRED", PaymentStatus.CLOSED),
+    ])
+    def test_reads_the_checkout_by_id_in_minor_units(self, sumup_status: str, status: PaymentStatus) -> None:
+        sumup = SumUpDouble(answer(200, checkout(status=sumup_status, amount=20.1)))
+
+        result = sumup.provider().payment_result("sumup-ref-1")
+
+        assert sumup.requests[0].url.path == "/v0.1/checkouts/sumup-ref-1"
+        assert result == PaymentResult(id="sumup-ref-1", reference="ref-1", status=status, amount_cents=2010, currency="EUR")
+
+    @pytest.mark.parametrize("handler", [
+        fail(httpx.ConnectError),
+        answer(404, {"error_code": "NOT_FOUND"}),
+        answer(200, checkout(status="UNKNOWN")),
+        answer(200, checkout(amount=20.005)),
+        answer(200, checkout(checkout_reference=None)),
+    ], ids=["unreachable", "not-found", "unknown-status", "fractional-cents", "no-reference"])
+    def test_answer_that_is_no_definite_result_is_unavailable(self, handler: Handler) -> None:
+        with pytest.raises(ProviderUnavailable):
+            SumUpDouble(handler).provider().payment_result("sumup-ref-1")
