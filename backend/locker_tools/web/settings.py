@@ -24,7 +24,6 @@ INSTALLED_APPS = [
     "allauth.headless",
     "locker_tools.web.apps.WebConfig",
     "locker_tools.web.booking",
-    "locker_tools.web.ras_simulator",
 ]
 CODE_SIMULATOR_ENABLED = os.environ.get("CODE_SIMULATOR_ENABLED", "false") == "true"
 if CODE_SIMULATOR_ENABLED:
@@ -101,10 +100,6 @@ SUMUP_API_KEY = os.environ.get("SUMUP_API_KEY", "")
 SUMUP_MERCHANT_CODE = os.environ.get("SUMUP_MERCHANT_CODE", "")
 # The single school guardians book for until multi-tenancy (#35); empty means "the only school".
 GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
-# Development-only RAS simulator; validated on startup when enabled (docs/ras-simulator.md).
-RAS_SIMULATOR_ENABLED = os.environ.get("RAS_SIMULATOR_ENABLED", "false") == "true"
-RAS_SIMULATOR_TOKEN = os.environ.get("RAS_SIMULATOR_TOKEN", "")
-RAS_SIMULATOR_KEY = os.environ.get("RAS_SIMULATOR_KEY", "")
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL + "/accounts/confirm-email/{key}",
     "account_reset_password": FRONTEND_URL + "/passwort-vergessen",

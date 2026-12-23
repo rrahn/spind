@@ -34,8 +34,8 @@ with `just logs`. Do not delete volumes to resolve routine startup errors.
 The parent-workspace `justfile` delegates to this project's tracked task runner.
 
 The Django backend includes an opt-in
-[RAS-inspired development simulator](docs/ras-simulator.md). It generates
-synthetic codes only and is not compatible with real locks.
+[in-process development simulator](docs/design/python-backend.md#locker-code-systems).
+It generates synthetic codes only and has no HTTP endpoint.
 
 ## Continuous integration
 

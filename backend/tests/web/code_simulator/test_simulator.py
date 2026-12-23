@@ -1,9 +1,20 @@
 import re
 
 import pytest
+from django.test import Client
+from django.urls import Resolver404, resolve
 
 from locker_tools.web.booking.code_system import LockUnknown
 from locker_tools.web.code_simulator.simulator import SimulatorCodeSystem
+
+
+class TestSimulatorHTTPExposure:
+    def test_legacy_route_is_not_registered(self) -> None:
+        path = "/api/v1/ras-simulator/locks/123/code"
+
+        with pytest.raises(Resolver404):
+            resolve(path)
+        assert Client().post(path).status_code == 404
 
 
 @pytest.mark.django_db

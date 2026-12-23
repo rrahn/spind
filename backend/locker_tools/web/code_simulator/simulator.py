@@ -4,7 +4,7 @@ from django.db import OperationalError, transaction
 from django.db.models import QuerySet
 
 from ..booking.code_system import AccessCode, CodeSystemUnavailable, LockUnknown, OutcomeUnknown
-from ..simulator_encryption import decrypt, encrypt
+from .encryption import decrypt, encrypt
 from .models import SimulatedLock
 
 

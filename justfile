@@ -101,7 +101,7 @@ smoke-browser:
     export COMPOSE_PROJECT_NAME="spind-browser-$$"
     export APP_PORT=3100 MAIL_PORT=8125
     export DJANGO_DEBUG=true DJANGO_SECRET_KEY=local-browser-test-key
-    export POSTGRES_PASSWORD=local-browser-test-password RAS_SIMULATOR_ENABLED=false
+    export POSTGRES_PASSWORD=local-browser-test-password CODE_SIMULATOR_ENABLED=false
     compose() { docker compose --env-file /dev/null -f docker-compose.dev.yml "$@"; }
     trap 'compose down --volumes --rmi local' EXIT
     trap 'exit 130' INT

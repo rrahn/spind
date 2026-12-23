@@ -85,6 +85,8 @@ Repeated provisioning leaves the current code unchanged. Tests install the
 simulator app; development can opt in with `CODE_SIMULATOR_ENABLED=true`.
 Non-debug deployments do not install it and reject attempts to enable it.
 Neither booking nor an HTTP route calls this adapter yet.
+The legacy HTTP simulator has been removed. Existing development databases
+may still have its unused table until they are recreated.
 
 Staff can assign a `code_system` registry key and a `lock_ref` when adding a
 locker. Both are omitted from guardian inventory. Lockers without a code system
