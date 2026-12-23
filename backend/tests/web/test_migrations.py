@@ -228,3 +228,51 @@ class TestBookingStatusMigration:
         finally:
             self.remove_conflicts(old, bookings)
             self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
+@pytest.mark.django_db(transaction=True)
+class TestPendingBookingRemoval:
+    before = [("booking", "0013_one_open_payment_attempt_per_hold")]
+    after = [("booking", "0014_remove_pending_booking_status")]
+
+    def migrate(self, targets: list[tuple[str, str]]) -> Apps:
+        executor = MigrationExecutor(connection)
+        executor.migrate(targets)
+        return executor.loader.project_state(targets).apps
+
+    def test_unpaid_bookings_are_deleted_and_paid_ones_kept(self) -> None:
+        old = self.migrate(self.before)
+        try:
+            model = old.get_model
+            school = model("booking", "School").objects.create(name="Pending school", slug="pending-removal")
+            year = model("booking", "SchoolYear").objects.create(
+                school=school, label="2025/26", access_starts=date(2025, 8, 1),
+                access_ends=date(2026, 8, 1), booking_opens=timezone.now(), price_cents=2000,
+            )
+            floor = model("booking", "Floor").objects.create(school=school, label="Ground", level=0)
+            unit = model("booking", "LockerUnit").objects.create(floor=floor, number=1)
+            guardian = model("booking", "User").objects.create(
+                username="pending-removal", email="pending-removal@example.invalid",
+            )
+            booking_ids = {}
+            for compartment, status in enumerate(("confirmed", "pending"), start=1):
+                locker = model("booking", "Locker").objects.create(unit=unit, compartment=compartment)
+                slot = model("booking", "LockerSlot").objects.create(locker=locker, school_year=year)
+                pupil = model("booking", "Pupil").objects.create(
+                    guardian=guardian, school=school, first_name=f"Pupil {compartment}", last_name="Migrated",
+                )
+                claim = {"slot": slot, "pupil": pupil, "school_year": year, "class_label": "7A"}
+                hold = model("booking", "Hold").objects.create(**claim, expires_at=timezone.now(), status="consumed")
+                booking_ids[status] = model("booking", "Booking").objects.create(
+                    **claim, hold=hold, status=status, amount_cents=2000, currency="EUR",
+                ).pk
+
+            migrated = self.migrate(self.after).get_model("booking", "Booking")
+            assert list(migrated.objects.filter(pupil__guardian_id=guardian.pk).values_list("pk", "status")) == [
+                (booking_ids["confirmed"], "confirmed"),
+            ]
+            assert migrated._meta.get_field("status").choices == [
+                ("confirmed", "Confirmed"), ("cancelled", "Cancelled"), ("revoked", "Revoked"),
+            ]
+        finally:
+            self.migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())

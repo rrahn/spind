@@ -138,13 +138,6 @@ class TestBookingHistory:
         ]
         assert data["children"][0]["can_book"] is False
 
-    def test_unpaid_booking_is_not_shown(self, client: Client, inventory: dict[str, Any]) -> None:
-        book(inventory["pupil"], inventory["locker"], inventory["year"], status=Booking.Status.PENDING)
-        data = client.get("/api/v1/overview").json()
-        assert data["current_bookings"] == []
-        assert data["past_bookings"] == []
-        assert data["children"][0]["can_book"] is True
-
     @staticmethod
     def running_year(school: School, access_ends: date) -> SchoolYear:
         return SchoolYear.objects.create(

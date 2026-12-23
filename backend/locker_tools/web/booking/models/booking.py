@@ -10,7 +10,6 @@ from .school_year import SchoolYear
 
 class Booking(IdentifiedModel):
     class Status(models.TextChoices):
-        PENDING = "pending"
         CONFIRMED = "confirmed"
         CANCELLED = "cancelled"
         REVOKED = "revoked"
@@ -20,7 +19,7 @@ class Booking(IdentifiedModel):
     school_year = models.ForeignKey(SchoolYear, on_delete=models.PROTECT)
     class_label = models.CharField(max_length=30)
     hold = models.OneToOneField(Hold, on_delete=models.PROTECT)
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(max_length=12, choices=Status.choices)
     amount_cents = models.PositiveIntegerField()
     currency = models.CharField(max_length=3)
     created_at = models.DateTimeField(auto_now_add=True)
