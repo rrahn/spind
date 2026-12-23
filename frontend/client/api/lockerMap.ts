@@ -59,6 +59,8 @@ export async function getLockerMap(pupilId: string): Promise<LockerMapResult> {
 const csrfToken = () => document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] ?? '';
 
 async function post(path: string, body: unknown): Promise<Response> {
+    // A fresh browser, e.g. one returning from the payment page, has no CSRF cookie until allauth's config sets it.
+    if (!csrfToken()) await fetch('/_allauth/browser/v1/config', { credentials: 'same-origin' });
     return fetch(path, {
         method: 'POST',
         credentials: 'same-origin',
