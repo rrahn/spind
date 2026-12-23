@@ -9,8 +9,6 @@ import AccountPage from './pages/parent/AccountPage';
 import LoginPage from './pages/parent/LoginPage';
 import BookingSummaryPage from './pages/parent/BookingSummaryPage';
 import LockerPickerPage from './pages/parent/LockerPickerPage';
-import TestPaymentPage from './pages/parent/TestPaymentPage';
-import { TEST_PAYMENT_PATH } from './pages/parent/checkout';
 
 const router = createBrowserRouter([  // This is the router configuration
   { path: "/", element: <Navigate to="/konto" replace />, errorElement: <ErrorPage /> },
@@ -20,7 +18,6 @@ const router = createBrowserRouter([  // This is the router configuration
   { path: "/konto", element: <AccountPage />, errorElement: <ErrorPage /> },
   { path: "/konto/schliessfach/:pupilId", element: <LockerPickerPage />, errorElement: <ErrorPage /> },
   { path: "/konto/schliessfach/:pupilId/zusammenfassung", element: <BookingSummaryPage />, errorElement: <ErrorPage /> },
-  { path: TEST_PAYMENT_PATH, element: <TestPaymentPage />, errorElement: <ErrorPage /> },
 ], {
   // basename: "/Schliessfaecher", // This is the base URL of the app.
 });

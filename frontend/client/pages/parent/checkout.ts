@@ -1,8 +1,5 @@
 import type { CheckoutResult } from '../../api/lockerMap';
 
-// The fake payment provider sends guardians here instead of to SumUp's hosted checkout.
-export const TEST_PAYMENT_PATH = '/konto/testzahlung/:attemptId';
-
 export const PAYMENT_IN_PROGRESS = 'Die Bezahlung für diese Reservierung läuft bereits. Die Reservierung kann deshalb gerade nicht aufgehoben werden.';
 
 export type CheckoutError = 'hold-gone' | 'provider-unavailable' | 'failed';

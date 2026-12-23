@@ -191,33 +191,28 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
     });
 
-    test('starts the checkout from the summary and follows the checkout link', async ({ page }) => {
+    test('starts the checkout from the summary and follows the link to the hosted checkout', async ({ page }) => {
         const map = withHold(demoLockerMap(), 'l101-7', new Date(Date.now() + 30 * 60000).toISOString());
         await serveMap(page, () => map);
         const checkouts: string[] = [];
         await page.route('**/api/v1/holds/h1/checkout', async route => {
             checkouts.push(route.request().method());
-            await route.fulfill({ json: { id: 'a1', status: 'pending', checkout_url: '/konto/testzahlung/a1', expires_at: map.hold?.expires_at } });
+            await route.fulfill({ json: { id: 'a1', status: 'pending', checkout_url: 'https://checkout.sumup.com/pay/a1', expires_at: map.hold?.expires_at } });
         });
         await page.route('**/api/v1/overview', route => route.fulfill({ json: {
             guardian: { first_name: 'Ada', last_name: 'Beispiel', email: 'ada@example.invalid' },
             children: [], current_bookings: [], past_bookings: [], release: { open: true, school_year: '2027/28' },
         } }));
+        await page.route('https://checkout.sumup.com/pay/a1', route => route.fulfill({
+            contentType: 'text/html', body: '<h1>SumUp Checkout</h1>',
+        }));
         await page.goto('/konto/schliessfach/p1/zusammenfassung');
 
         await page.getByRole('button', { name: 'Bezahlen' }).click();
 
-        await expect(page).toHaveURL('/konto/testzahlung/a1');
-        await expect(page.getByRole('heading', { name: 'Testzahlung – keine echte Zahlung' })).toBeVisible();
+        await expect(page).toHaveURL('https://checkout.sumup.com/pay/a1');
+        await expect(page.getByRole('heading', { name: 'SumUp Checkout' })).toBeVisible();
         expect(checkouts).toEqual(['POST']);
-    });
-
-    test('shows an error instead of the test payment when the overview is unavailable', async ({ page }) => {
-        await page.route('**/api/v1/overview', route => route.fulfill({ status: 500, json: { detail: 'down' } }));
-        await page.goto('/konto/testzahlung/a1');
-
-        await expect(page.getByRole('alert')).toHaveText('Die Testzahlung konnte nicht geladen werden. Bitte versuche es später erneut.');
-        await expect(page.getByRole('heading', { name: 'Testzahlung – keine echte Zahlung' })).toHaveCount(0);
     });
 
     test('sends the guardian to the overview when booking is unavailable', async ({ page }) => {

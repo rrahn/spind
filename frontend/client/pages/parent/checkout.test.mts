@@ -1,8 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchPath } from 'react-router-dom';
 import type { CheckoutResult } from '../../api/lockerMap.ts';
-import { CHECKOUT_ERRORS, checkoutAction, type CheckoutState, TEST_PAYMENT_PATH } from './checkout.ts';
+import { CHECKOUT_ERRORS, checkoutAction, type CheckoutState } from './checkout.ts';
 
 function deferred() {
     let resolve!: (result: CheckoutResult) => void;
@@ -30,17 +29,17 @@ describe('paying from the booking summary', () => {
         const { pay, started, opened, respond } = harness();
         const click = pay('h1');
         const doubleClick = pay('h1');
-        respond({ kind: 'ok', checkoutUrl: '/konto/testzahlung/a1' });
+        respond({ kind: 'ok', checkoutUrl: 'https://checkout.sumup.com/pay/a1' });
         await Promise.all([click, doubleClick]);
         assert.deepEqual(started, ['h1']);
-        assert.deepEqual(opened, ['/konto/testzahlung/a1']);
+        assert.deepEqual(opened, ['https://checkout.sumup.com/pay/a1']);
     });
 
     test('keeps the button disabled while the checkout starts and the browser leaves', async () => {
         const { pay, states, respond } = harness();
         const click = pay('h1');
         assert.deepEqual(states, [{ pending: true }]);
-        respond({ kind: 'ok', checkoutUrl: '/konto/testzahlung/a1' });
+        respond({ kind: 'ok', checkoutUrl: 'https://checkout.sumup.com/pay/a1' });
         await click;
         assert.deepEqual(states, [{ pending: true }]);
     });
@@ -70,7 +69,7 @@ describe('paying from the booking summary', () => {
     });
 
     test('ignores a late response after the guardian left the summary', async () => {
-        for (const result of [{ kind: 'ok', checkoutUrl: '/konto/testzahlung/a1' }, { kind: 'signed-out' }, { kind: 'failed' }] as const) {
+        for (const result of [{ kind: 'ok', checkoutUrl: 'https://checkout.sumup.com/pay/a1' }, { kind: 'signed-out' }, { kind: 'failed' }] as const) {
             const { pay, dispose, opened, states, signIns, respond } = harness();
             const click = pay('h1');
             dispose();
@@ -80,12 +79,5 @@ describe('paying from the booking summary', () => {
             assert.equal(signIns(), 0);
             assert.deepEqual(states, [{ pending: true }]);
         }
-    });
-});
-
-describe('the test payment page', () => {
-    test('is routed from the fake provider checkout URL with its attempt id', () => {
-        const url = new URL('http://app.example.invalid/konto/testzahlung/3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f');
-        assert.equal(matchPath(TEST_PAYMENT_PATH, url.pathname)?.params.attemptId, '3f2a9c1e-5b7d-4e8a-9c0f-1a2b3c4d5e6f');
     });
 });
