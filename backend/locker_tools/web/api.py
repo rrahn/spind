@@ -42,6 +42,7 @@ from .booking.payments import (
     check_payment,
     payment_provider,
     start_checkout,
+    withdraw_payment,
 )
 from .booking.services import (
     acquire_hold,
@@ -241,6 +242,7 @@ class MapUnitOut(IdOut):
 class MapHoldOut(IdOut):
     locker_id: UUID
     expires_at: datetime
+    payment_pending: bool
 
 
 class LockerMapOut(Schema):
@@ -582,6 +584,10 @@ def holds(request):
 @api.post("/holds/{hold_id}/release", response=HoldOut)
 def remove_hold(request, hold_id: UUID):
     verified_guardian(request)
+    try:
+        withdraw_payment(request.user, hold_id, payment_provider())
+    except ProviderUnavailable:
+        raise HttpError(503, "The payment service is not available right now. Please try again in a moment.") from None
     return release_hold(request.user, hold_id)
 
 

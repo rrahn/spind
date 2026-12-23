@@ -273,14 +273,6 @@ class TestHoldWithOpenPaymentAttempt:
     def test_hold_is_not_reported_as_expired(self, client: Client, hold: Hold) -> None:
         assert client.get("/api/v1/holds").json()["items"][0]["status"] == "active"
 
-    def test_hold_cannot_be_released(self, client: Client, hold: Hold) -> None:
-        response = post(client, f"/api/v1/holds/{hold.pk}/release")
-
-        assert response.status_code == 409
-        assert response.json()["detail"].startswith("Payment in progress")
-        hold.refresh_from_db()
-        assert hold.status == Hold.Status.ACTIVE
-
     def test_hold_whose_payment_failed_expires_at_the_deadline(
         self, client: Client, hold: Hold, inventory: dict[str, Any], other_guardian: User, other_pupil: Pupil,
     ) -> None:

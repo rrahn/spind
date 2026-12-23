@@ -11,6 +11,7 @@ from .provider import PaymentProvider
 from .provider_unavailable import ProviderUnavailable
 from .selection import payment_provider
 from .start_checkout import start_checkout
+from .withdraw_payment import withdraw_attempt, withdraw_payment
 
 __all__ = [
     "CheckedPayment",
@@ -26,4 +27,6 @@ __all__ = [
     "check_payment",
     "payment_provider",
     "start_checkout",
+    "withdraw_attempt",
+    "withdraw_payment",
 ]
