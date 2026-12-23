@@ -27,7 +27,7 @@ def start_checkout(user: User, hold_id: UUID, provider: PaymentProvider) -> tupl
     try:
         payment = provider.start_payment(
             reference, attempt.amount_cents, attempt.currency, valid_until=hold.expires_at,
-            description=f"Schließfach {hold.school_year.label}", redirect_url=f"{settings.FRONTEND_URL}/konto",
+            description=f"Schließfach {hold.school_year.label}", redirect_url=f"{settings.FRONTEND_URL}/konto/zahlung/{attempt.pk}",
         )
     except ProviderUnavailable:
         PaymentAttempt.objects.filter(pk=attempt.pk, status=PaymentAttempt.Status.CREATED).update(

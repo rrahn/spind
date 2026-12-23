@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { allauth } from '../../api/allauth';
 import { Child, getOverview, Overview } from '../../api/portal';
 import { Brand } from '../../components/ParentBrand';
@@ -11,8 +11,11 @@ import { LoginState } from './LoginPage';
 import { BookingsPanel, ChildrenList } from './OverviewPanels';
 import EditChildDialog from './EditChildDialog';
 
+export type AccountState = { notice?: string } | null;
+
 export default function AccountPage() {
     const navigate = useNavigate();
+    const notice = (useLocation().state as AccountState)?.notice;
     const [overview, setOverview] = useState<Overview>();
     const [error, setError] = useState<string>();
     const [signingOut, setSigningOut] = useState(false);
@@ -50,6 +53,7 @@ export default function AccountPage() {
                 email={guardian.email} signingOut={signingOut} onSignOut={signOut} />}
         </header>
         <main className="pp-dashboard">
+            {notice && <p role="status" className="pp-notice">{notice}</p>}
             {error && <p role="alert" className="pp-notice pp-notice-error">{error}</p>}
             {forbidden && <section className="pp-notice">
                 <p>Mit diesem Konto ist das Elternportal nicht verfügbar. Bitte melde dich ab und mit deinem bestätigten Elternkonto an.</p>

@@ -97,7 +97,7 @@ class TestStartCheckout:
         assert provider.created == [
             {
                 "reference": str(attempt.pk), "amount_cents": 2350, "currency": "EUR", "valid_until": hold.expires_at,
-                "redirect_url": "https://spind.example.invalid/konto",
+                "redirect_url": f"https://spind.example.invalid/konto/zahlung/{attempt.pk}",
             },
         ]
 
