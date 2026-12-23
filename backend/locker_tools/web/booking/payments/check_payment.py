@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -16,22 +17,23 @@ from .provider import PaymentProvider
 logger = logging.getLogger(__name__)
 
 
-def check_payment(user: User, attempt_id: UUID, provider: PaymentProvider) -> CheckedPayment:
+def check_payment(user: User, attempt_id: UUID, provider: Callable[[], PaymentProvider]) -> CheckedPayment:
     """Ask the provider about the guardian's payment attempt and apply a definite outcome.
 
-    Raises ``ProviderUnavailable`` when the provider gives no answer; nothing changes then.
+    ``provider`` is resolved only when the provider must be asked, so answers from the database need no payment
+    account. Raises ``ProviderUnavailable`` when the provider gives no answer; nothing changes then.
     """
     attempt = get_object_or_404(PaymentAttempt, pk=attempt_id, hold__pupil__guardian=user)
     return check_attempt(attempt, provider)
 
 
-def check_attempt(attempt: PaymentAttempt, provider: PaymentProvider) -> CheckedPayment:
+def check_attempt(attempt: PaymentAttempt, provider: Callable[[], PaymentProvider]) -> CheckedPayment:
     """The provider is asked outside any transaction, so no row stays locked while waiting for it."""
     if attempt.status not in OPEN_PAYMENT_STATUSES:
         return resolved(attempt)
     if attempt.provider_reference is None:
         return CheckedPayment(attempt, PaymentOutcome.PENDING)
-    return apply(attempt, attempt.provider_reference, provider.payment_result(attempt.provider_reference))
+    return apply(attempt, attempt.provider_reference, provider().payment_result(attempt.provider_reference))
 
 
 def apply(attempt: PaymentAttempt, payment_id: str, result: PaymentResult) -> CheckedPayment:
@@ -46,6 +48,10 @@ def apply(attempt: PaymentAttempt, payment_id: str, result: PaymentResult) -> Ch
         return confirm(attempt, result)
     if result.status == PaymentStatus.CLOSED:
         return close(attempt)
+    # Another check may have resolved the attempt while the provider was asked; what it stored wins.
+    attempt.refresh_from_db()
+    if attempt.status not in OPEN_PAYMENT_STATUSES:
+        return resolved(attempt)
     if result.status == PaymentStatus.DECLINED:
         return CheckedPayment(attempt, PaymentOutcome.FAILED)
     return CheckedPayment(attempt, PaymentOutcome.PENDING)

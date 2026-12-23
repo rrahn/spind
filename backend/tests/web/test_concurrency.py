@@ -179,7 +179,7 @@ class TestPaymentCheckLocking:
             close_old_connections()
             try:
                 barrier.wait(timeout=10)
-                return check_payment(guardian, attempt.pk, PaidProvider()).outcome
+                return check_payment(guardian, attempt.pk, PaidProvider).outcome
             finally:
                 connection.close()
 
@@ -188,6 +188,50 @@ class TestPaymentCheckLocking:
 
         assert outcomes == [PaymentOutcome.BOOKED] * 4
         assert Booking.objects.filter(hold=hold, status="confirmed").count() == 1
+
+
+class TestLockerConditionLocking:
+    def test_staff_wait_for_a_checkout_opening_at_the_hold_deadline(self, inventory, guardian):
+        hold = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
+        guardian.is_staff = True
+        guardian.save()
+        # open_attempt checked the deadline under the hold lock just before it passed, and commits after it.
+        Hold.objects.filter(pk=hold.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        hold_locked, staff_answered = Event(), Event()
+
+        def open_checkout_at_the_deadline():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    Hold.objects.select_for_update().get(pk=hold.pk)
+                    PaymentAttempt.objects.create(hold=hold, provider="sumup", amount_cents=2000, currency="EUR")
+                    hold_locked.set()
+                    # Unless staff wait for the hold lock, they answer before this commits.
+                    staff_answered.wait(timeout=2)
+            finally:
+                connection.close()
+
+        def take_out_of_service():
+            close_old_connections()
+            try:
+                hold_locked.wait(timeout=10)
+                client = Client()
+                client.force_login(guardian)
+                return client.patch(
+                    f"/api/v1/lockers/{inventory['locker'].pk}/condition", data=json.dumps({"serviceable": False}),
+                    content_type="application/json",
+                ).status_code
+            finally:
+                staff_answered.set()
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            opening = executor.submit(open_checkout_at_the_deadline)
+            status = executor.submit(take_out_of_service).result(timeout=20)
+            opening.result(timeout=20)
+
+        assert status == 409
+        assert Locker.objects.get(pk=inventory["locker"].pk).serviceable
 
 
 class TestReleaseLocking:

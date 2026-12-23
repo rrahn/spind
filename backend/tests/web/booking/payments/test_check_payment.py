@@ -1,5 +1,6 @@
 import json
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -22,9 +23,11 @@ class PaymentReader:
     def __init__(self) -> None:
         self.state: PaymentResult | ProviderUnavailable | None = None
         self.reads: list[str] = []
+        self.while_asked: Callable[[], object] = lambda: None
 
     def payment_result(self, payment_id: str) -> PaymentResult:
         self.reads.append(payment_id)
+        self.while_asked()
         if isinstance(self.state, ProviderUnavailable):
             raise self.state
         assert self.state is not None, "The test did not script a payment result."
@@ -125,6 +128,40 @@ class TestPaidCheckout:
         assert check(client, attempt).json() == first
         assert reader.reads == []
         assert Booking.objects.filter(hold=hold).count() == 1
+
+
+    @pytest.mark.parametrize("status", [PaymentStatus.OPEN, PaymentStatus.DECLINED])
+    def test_unpaid_answer_after_another_check_booked_returns_the_booking(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader, status: PaymentStatus,
+    ) -> None:
+        reader.state = state(attempt, PaymentStatus.PAID)
+        booked = check(client, attempt).json()
+        PaymentAttempt.objects.filter(pk=attempt.pk).update(status="pending")
+        reader.state = state(attempt, status)
+        reader.while_asked = lambda: PaymentAttempt.objects.filter(pk=attempt.pk).update(status="succeeded")
+
+        assert check(client, attempt).json() == booked
+
+
+class TestCheckWithoutPaymentAccount:
+    """Answers from the database need no payment account; only asking the provider does."""
+
+    def test_booked_attempt_answers_without_a_payment_account(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader, monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        reader.state = state(attempt, PaymentStatus.PAID)
+        booked = check(client, attempt).json()
+        monkeypatch.undo()
+
+        assert check(client, attempt).json() == booked
+
+    def test_attempt_of_another_guardian_is_not_found_without_a_payment_account(
+        self, attempt: PaymentAttempt, other_guardian: User,
+    ) -> None:
+        assert check(guardian_client(other_guardian), attempt).status_code == 404
+
+    def test_open_attempt_is_unavailable_without_a_payment_account(self, client: Client, attempt: PaymentAttempt) -> None:
+        assert check(client, attempt).status_code == 503
 
 
 class TestUnconfirmablePayment:

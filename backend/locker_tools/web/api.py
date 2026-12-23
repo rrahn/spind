@@ -475,6 +475,8 @@ def locker_condition(request: HttpRequest, locker_id: UUID, payload: ConditionIn
     with transaction.atomic():
         # acquire_hold locks this row before creating a hold, so holding the lock here sees every committed hold.
         locker = get_object_or_404(Locker.objects.select_for_update(), pk=locker_id)
+        # A checkout opened just before the hold deadline commits its attempt under the hold lock; wait for it.
+        list(Hold.objects.select_for_update().filter(slot__locker=locker, status=Hold.Status.ACTIVE))
         if not payload.serviceable and locker_is_held(locker, database_now()):
             raise HttpError(409, "This locker is reserved by a guardian right now. Try again after the reservation ends.")
         locker.serviceable = payload.serviceable
@@ -589,7 +591,7 @@ def checkout(request, hold_id: UUID):
 @api.post("/payment-attempts/{attempt_id}/check", response=PaymentCheckOut)
 def check_payment_attempt(request, attempt_id: UUID):
     verified_guardian(request)
-    checked = check_payment(request.user, attempt_id, payment_provider())
+    checked = check_payment(request.user, attempt_id, payment_provider)
     return {
         "id": checked.attempt.pk, "status": checked.outcome, "checkout_url": checked.attempt.checkout_url,
         "booking_id": checked.booking.pk if checked.booking else None,
