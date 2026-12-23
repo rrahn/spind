@@ -240,7 +240,7 @@ class TestPendingBookingRemoval:
         executor.migrate(targets)
         return executor.loader.project_state(targets).apps
 
-    def test_unpaid_bookings_are_deleted_and_paid_ones_kept(self) -> None:
+    def test_unpaid_bookings_and_their_tickets_and_credentials_are_deleted_and_paid_ones_kept(self) -> None:
         old = self.migrate(self.before)
         try:
             model = old.get_model
@@ -263,14 +263,22 @@ class TestPendingBookingRemoval:
                 )
                 claim = {"slot": slot, "pupil": pupil, "school_year": year, "class_label": "7A"}
                 hold = model("booking", "Hold").objects.create(**claim, expires_at=timezone.now(), status="consumed")
-                booking_ids[status] = model("booking", "Booking").objects.create(
+                booking = model("booking", "Booking").objects.create(
                     **claim, hold=hold, status=status, amount_cents=2000, currency="EUR",
-                ).pk
+                )
+                model("booking", "SupportTicket").objects.create(booking=booking, opened_by=guardian, message="Fach klemmt")
+                model("booking", "AccessCredential").objects.create(booking=booking)
+                booking_ids[status] = booking.pk
 
-            migrated = self.migrate(self.after).get_model("booking", "Booking")
+            new = self.migrate(self.after)
+            migrated = new.get_model("booking", "Booking")
             assert list(migrated.objects.filter(pupil__guardian_id=guardian.pk).values_list("pk", "status")) == [
                 (booking_ids["confirmed"], "confirmed"),
             ]
+            for dependent in ("SupportTicket", "AccessCredential"):
+                assert list(new.get_model("booking", dependent).objects.filter(
+                    booking__pupil__guardian_id=guardian.pk,
+                ).values_list("booking_id", flat=True)) == [booking_ids["confirmed"]]
             assert migrated._meta.get_field("status").choices == [
                 ("confirmed", "Confirmed"), ("cancelled", "Cancelled"), ("revoked", "Revoked"),
             ]

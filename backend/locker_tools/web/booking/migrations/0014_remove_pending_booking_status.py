@@ -5,7 +5,11 @@ from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 def delete_unpaid_bookings(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
     # Pending rows were never paid; a booking now exists only after a verified payment.
-    apps.get_model("booking", "Booking").objects.filter(status="pending").delete()
+    # Their tickets and credentials protect them from deletion, so they go first.
+    unpaid = apps.get_model("booking", "Booking").objects.filter(status="pending")
+    apps.get_model("booking", "SupportTicket").objects.filter(booking__in=unpaid).delete()
+    apps.get_model("booking", "AccessCredential").objects.filter(booking__in=unpaid).delete()
+    unpaid.delete()
 
 
 class Migration(migrations.Migration):
