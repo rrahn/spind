@@ -35,7 +35,9 @@ The parent-workspace `justfile` delegates to this project's tracked task runner.
 
 The Django backend includes an opt-in
 [in-process development simulator](docs/design/python-backend.md#locker-code-systems).
-It generates synthetic codes only and has no HTTP endpoint.
+It generates synthetic codes only and has no HTTP endpoint. Setting `RAS_API_KEY`
+makes the [RASLock adapter](docs/design/python-backend.md#locker-code-systems)
+available to lockers assigned to `RasCodeSystem`.
 
 ## Continuous integration
 

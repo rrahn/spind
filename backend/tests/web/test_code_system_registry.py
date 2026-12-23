@@ -1,12 +1,15 @@
 from collections.abc import Mapping
+from typing import Any
 
 import pytest
+from django.apps import apps
 from django.core.management import CommandError, call_command
 
 from locker_tools.web.apps import code_systems
 from locker_tools.web.booking.models import Locker
 from locker_tools.web.code_simulator.simulator import SimulatorCodeSystem
 from locker_tools.web.code_system_registry import CodeSystemRegistry
+from locker_tools.web.ras_code_system import RasCodeSystem
 
 
 class TestCodeSystemRegistry:
@@ -23,6 +26,17 @@ class TestCodeSystemRegistry:
         with pytest.raises(ValueError, match="SimulatorCodeSystem"):
             registry.register(SimulatorCodeSystem(bytes(32)))
         assert registry.get("SimulatorCodeSystem") is original
+
+    def test_startup_registers_ras_only_when_its_api_key_is_configured(self, settings: Any) -> None:
+        assert "RasCodeSystem" not in code_systems()
+        config = apps.get_app_config("web")
+        settings.RAS_API_KEY = "test-only-not-a-ras-key"
+        try:
+            config.ready()
+            assert isinstance(code_systems().get("RasCodeSystem"), RasCodeSystem)
+        finally:
+            settings.RAS_API_KEY = ""
+            config.ready()
 
     @pytest.mark.django_db
     def test_startup_accepts_unassigned_lockers_and_rejects_unavailable_assignments(
