@@ -28,6 +28,14 @@ _Avoid_: Locker (when referring to the entire cabinet)
 One individually bookable compartment within a locker unit.
 _Avoid_: Unit, box
 
+**Code system**:
+The system that determines which access code opens a particular locker.
+_Avoid_: Lock vendor (a vendor is the supplier, not the system)
+
+**Lock reference**:
+A lock's identifier within its code system.
+_Avoid_: Locker ID (the booking system identifies the locker separately)
+
 **Hold**:
 A temporary, exclusive reservation of a locker during the booking process,
 lasting 15 minutes from selection without automatic extension.

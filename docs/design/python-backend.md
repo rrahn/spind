@@ -67,6 +67,18 @@ direct ORM writes, generic admin editing or import shortcuts that bypass those
 rules. Booking/payment/credential tables are schema scaffolding, not a completed
 fulfillment workflow, and are intentionally not editable through generic admin.
 
+## Locker code systems
+
+The [`CodeSystem` protocol](../../backend/locker_tools/web/booking/code_system.py)
+is the seam for locker-code adapters. Each operation takes the lock reference in
+that system. `current_code` reads without changing the lock; `new_code`
+invalidates the current code and returns its replacement. Both return
+`AccessCode`, sensitive text that preserves leading zeroes.
+
+`LockUnknown` is permanent for the given reference. `CodeSystemUnavailable`
+means the operation is safe to retry. `OutcomeUnknown` applies only to
+replacement: read and reconcile the lock state before attempting another one.
+
 ## Available Python REST interface
 
 OpenAPI: `http://localhost:3000/api/v1/openapi.json`; interactive docs:

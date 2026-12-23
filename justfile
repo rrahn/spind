@@ -47,7 +47,7 @@ check:
     set -uo pipefail
     just _frontend "yarn lint && yarn typecheck && yarn test:client" 2>&1 | sed -u 's/^/[frontend] /' &
     frontend=$!
-    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
+    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
     backend=$?
     wait "$frontend"; frontend=$?
     [[ $frontend -eq 0 ]] || echo "check: frontend FAILED (eslint, tsc or client tests; see [frontend] lines)" >&2
@@ -62,7 +62,7 @@ lint:
 # Type-check the backend (mypy) and the frontend, including their tests.
 typecheck:
     cd {{backend_dir}} && uv run mypy
-    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments
+    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py
     just _frontend "yarn typecheck"
 
 # Run the frontend API client tests.
