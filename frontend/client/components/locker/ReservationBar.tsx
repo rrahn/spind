@@ -12,6 +12,7 @@ type Props = {
     onReserve: () => void;
     onRelease: () => void;
     onPay: () => void;
+    onRefresh: () => void;
     onExpired: () => void;
 };
 
@@ -37,8 +38,22 @@ function useMinutesLeft(expiresAt: string | undefined, onExpired: () => void): n
 }
 
 /** Tapping a compartment only selects it; this bar is where the guardian commits. */
-export default function ReservationBar({ childName, price, selection, hold, busy, onReserve, onRelease, onPay, onExpired }: Props) {
-    const minutes = useMinutesLeft(hold?.expires_at, onExpired);
+export default function ReservationBar({ childName, price, selection, hold, busy, onReserve, onRelease, onPay, onRefresh, onExpired }: Props) {
+    // A hold with a pending payment ends only with SumUp's answer, so it gets no countdown.
+    const minutes = useMinutesLeft(hold?.payment_pending ? undefined : hold?.expires_at, onExpired);
+    if (hold?.payment_pending) {
+        return <aside className="lp-bar lp-bar-held" aria-live="polite">
+            <div className="lp-bar-summary">
+                <span className="lp-bar-eyebrow">Zahlung für {childName} läuft · Wir buchen das Fach, sobald SumUp die Zahlung bestätigt.</span>
+                <strong>Fach {hold.label}</strong>
+                <span>{hold.place} · {price}</span>
+            </div>
+            <div className="lp-bar-actions">
+                <button type="button" className="pp-text" onClick={onRefresh} disabled={busy}>Status aktualisieren</button>
+                <button type="button" className="pp-primary" onClick={onPay} disabled={busy}>Zur Bezahlung</button>
+            </div>
+        </aside>;
+    }
     if (hold) {
         return <aside className="lp-bar lp-bar-held" aria-live="polite">
             <div className="lp-bar-summary">

@@ -131,10 +131,10 @@ export function withTaken(map: LockerMap, lockerId: string): LockerMap {
 }
 
 /** The same map once the pupil holds `lockerId`. */
-export function withHold(map: LockerMap, lockerId: string, expiresAt: string): LockerMap {
+export function withHold(map: LockerMap, lockerId: string, expiresAt: string, paymentPending = false): LockerMap {
     return refreshSuggestions({
         ...map,
-        hold: { id: 'h1', locker_id: lockerId, expires_at: expiresAt },
+        hold: { id: 'h1', locker_id: lockerId, expires_at: expiresAt, payment_pending: paymentPending },
         units: map.units.map(unit => ({
             ...unit, compartments: unit.compartments.map(c => (c.id === lockerId ? { ...c, status: 'held_by_pupil' as const } : c)),
         })),

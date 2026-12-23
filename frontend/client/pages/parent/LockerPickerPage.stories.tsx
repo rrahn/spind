@@ -56,6 +56,11 @@ export const ExistingReservation: Story = {
     parameters: { msw: { handlers: liveApi(() => withHold(demoLockerMap(), 'l101-10', inMinutes(12)), 'wins') } },
 };
 
+/** The guardian paid at SumUp and came back before SumUp answered. */
+export const PaymentPending: Story = {
+    parameters: { msw: { handlers: liveApi(() => withHold(demoLockerMap(), 'l101-10', inMinutes(-3), true), 'wins') } },
+};
+
 /** A floor whose plan has not been drawn yet still lists its lockers. */
 export const MissingPlan: Story = {
     parameters: {

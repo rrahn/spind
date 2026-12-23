@@ -10,7 +10,7 @@ from ninja.errors import HttpError
 from locker_tools.domain.locker_proximity import LockerCandidate, LockerProximity, MapPoint
 
 from .models import Booking, Classroom, Floor, Hold, Locker, LockerUnit, Pupil, User
-from .models.payment_attempt import hold_has_open_attempt
+from .models.payment_attempt import hold_has_open_attempt, open_attempts
 from .overview import released_year
 from .services import database_now
 
@@ -105,5 +105,6 @@ def locker_map(user: User, pupil_id: UUID) -> dict[str, Any]:
         ],
         "hold": None if own_hold is None else {
             "id": own_hold.pk, "locker_id": own_hold.slot.locker_id, "expires_at": own_hold.expires_at,
+            "payment_pending": open_attempts().filter(hold=own_hold).exists(),
         },
     }

@@ -269,6 +269,7 @@ class TestHoldWithOpenPaymentAttempt:
 
         assert own["units"][0]["compartments"][0]["status"] == "held_by_pupil"
         assert own["hold"]["id"] == str(hold.pk)
+        assert own["hold"]["payment_pending"] is True
         assert other["units"][0]["compartments"][0]["status"] == "taken"
 
     def test_hold_is_not_reported_as_expired(self, client: Client, hold: Hold) -> None:

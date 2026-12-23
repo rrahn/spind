@@ -235,6 +235,8 @@ class MapUnitOut(IdOut):
 class MapHoldOut(IdOut):
     locker_id: UUID
     expires_at: datetime
+    # SumUp decides this hold's outcome; it can neither be released nor run out until then.
+    payment_pending: bool
 
 
 class LockerMapOut(Schema):

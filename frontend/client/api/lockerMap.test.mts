@@ -56,7 +56,7 @@ describe('reserving a locker', () => {
     test('posts the pupil and locker with the current CSRF token and returns the hold', async () => {
         respondWith(200, { id: 'h1', locker_id: 'l2-7', expires_at: '2027-09-01T08:30:00Z', status: 'active' });
         assert.deepEqual(await reserveLocker('p1', 'l2-7'),
-            { kind: 'ok', hold: { id: 'h1', locker_id: 'l2-7', expires_at: '2027-09-01T08:30:00Z' } });
+            { kind: 'ok', hold: { id: 'h1', locker_id: 'l2-7', expires_at: '2027-09-01T08:30:00Z', payment_pending: false } });
         const [call] = calls;
         assert.equal(call.url, '/api/v1/holds');
         assert.equal(call.init.method, 'POST');

@@ -366,7 +366,7 @@ export default function LockerPickerPage() {
             hold={m.hold && held ? { ...m.hold, label: held.label, place: held.place } : undefined}
             busy={busy} onReserve={reserve} onRelease={release}
             onPay={() => navigate(`/konto/schliessfach/${pupilId}/zusammenfassung`)}
-            onExpired={expire} />
+            onRefresh={reload} onExpired={expire} />
     </Shell>;
 }
 
