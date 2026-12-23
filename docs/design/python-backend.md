@@ -109,8 +109,12 @@ adapter raises `LockUnknown`. Failed reads, rejected requests (such as `401` or
 `429`) and replacements that could not connect are `CodeSystemUnavailable`.
 A replacement that may have reached RAS without a readable success, such as a
 read timeout or `5xx`, is `OutcomeUnknown`. The adapter never logs codes, the
-master code or the API key. Tests use synthetic responses with the observed field
-names and never call RAS.
+master code or the API key. Adapter tests use synthetic responses with the
+observed field names. CI also reads test lock 394166 and checks for an unknown
+lock against the RAS test account when the `RAS_TEST_API_KEY` repository secret
+is set. Replacing a code rotates a real test lock, so that test runs only from
+the manually started *RAS test-lock replacement* workflow, or locally with
+`RAS_API_KEY` and `RAS_LIVE_ADVANCE=true`. It uses test lock 394168.
 
 ## Available Python REST interface
 

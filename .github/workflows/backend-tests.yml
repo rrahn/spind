@@ -42,8 +42,9 @@ jobs:
       - uses: ./.github/actions/setup-backend
       - name: Run backend tests
         working-directory: backend
-        # Sandbox account for the opt-in SumUp smoke test; it is skipped when the secrets are absent (forks).
+        # Sandbox accounts for the opt-in SumUp and RAS smoke tests; they are skipped when the secrets are absent (forks).
         env:
           SUMUP_API_KEY: ${{ secrets.SUMUP_SANDBOX_API_KEY }}
           SUMUP_MERCHANT_CODE: ${{ secrets.SUMUP_SANDBOX_MERCHANT_CODE }}
+          RAS_API_KEY: ${{ secrets.RAS_TEST_API_KEY }}
         run: uv run --no-sync pytest
