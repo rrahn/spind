@@ -77,3 +77,9 @@ class FakePaymentProvider:
             if known is None or (known.status in CLOSED and known.status != status):
                 raise ClosedFakeCheckout(checkout_id)
             _checkouts[checkout_id] = replace(known, status=status)
+
+    def deactivate_checkout(self, checkout_id: str) -> None:
+        with _checkouts_lock:
+            known = current(checkout_id)
+            if known is not None and known.status not in CLOSED:
+                _checkouts[checkout_id] = replace(known, status=CheckoutStatus.EXPIRED)

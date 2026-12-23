@@ -136,6 +136,38 @@ class TestFakeCheckoutClosing:
 
         assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
 
+class TestFakeCheckoutDeactivation:
+    @staticmethod
+    def created(provider: FakePaymentProvider, reference: str) -> ProviderCheckout:
+        return TestFakeCheckoutState.created(provider, reference)
+
+    @pytest.mark.parametrize("status", [CheckoutStatus.PENDING, CheckoutStatus.FAILED])
+    def test_unpaid_checkout_expires(self, status: CheckoutStatus) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, f"deactivate-{status}")
+        provider.settle(checkout.checkout_id, status)
+
+        provider.deactivate_checkout(checkout.checkout_id)
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.EXPIRED
+
+    def test_paid_checkout_stays_paid(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+        checkout = self.created(provider, "deactivate-paid")
+        provider.settle(checkout.checkout_id, CheckoutStatus.PAID)
+
+        provider.deactivate_checkout(checkout.checkout_id)
+
+        assert provider.get_checkout(checkout.checkout_id).status == CheckoutStatus.PAID
+
+    def test_forgotten_checkout_can_be_deactivated(self) -> None:
+        provider = FakePaymentProvider("https://spind.example.invalid")
+
+        provider.deactivate_checkout("fake-deactivate-forgotten")
+
+        assert provider.get_checkout("fake-deactivate-forgotten").status == CheckoutStatus.EXPIRED
+
+
 class TestPaymentProviderSelection:
     def test_fake_provider_uses_the_frontend_url(self, settings: Any) -> None:
         settings.PAYMENT_PROVIDER = "fake"

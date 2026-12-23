@@ -10,6 +10,8 @@ class PaymentProvider(Protocol):
 
     Implementations raise ``DuplicateCheckout`` when the reference is already taken and
     ``ProviderUnavailable`` on timeouts, transport errors or other ambiguous failures.
+    ``deactivate_checkout`` returns once the checkout can no longer be paid, also when it was
+    paid already; ``get_checkout`` tells which.
     """
 
     name: str
@@ -22,3 +24,5 @@ class PaymentProvider(Protocol):
     def find_checkout_by_reference(self, reference: str) -> ProviderCheckout | None: ...
 
     def get_checkout(self, checkout_id: str) -> CheckoutState: ...
+
+    def deactivate_checkout(self, checkout_id: str) -> None: ...
