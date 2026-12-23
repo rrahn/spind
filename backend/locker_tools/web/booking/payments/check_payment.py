@@ -32,7 +32,7 @@ def check_attempt(attempt: PaymentAttempt, provider: Callable[[], PaymentProvide
     if attempt.status not in OPEN_PAYMENT_STATUSES:
         return resolved(attempt)
     if attempt.provider_reference is None:
-        return CheckedPayment(attempt, PaymentOutcome.PENDING)
+        return abandon(attempt)
     return apply(attempt, attempt.provider_reference, provider().payment_result(attempt.provider_reference))
 
 
@@ -107,12 +107,32 @@ def confirm(attempt: PaymentAttempt, result: PaymentResult) -> CheckedPayment:
 @transaction.atomic
 def close(attempt: PaymentAttempt) -> CheckedPayment:
     """The payment can no longer be paid: the attempt fails and its hold ends, freeing the locker."""
+    attempt, hold = lock(attempt)
+    if attempt.status not in OPEN_PAYMENT_STATUSES:
+        return resolved(attempt)
+    return end(attempt, hold)
+
+
+@transaction.atomic
+def abandon(attempt: PaymentAttempt) -> CheckedPayment:
+    """Nobody got this attempt's payment link, so nobody can pay it: past the hold deadline it closes."""
+    attempt, hold = lock(attempt)
+    if attempt.status not in OPEN_PAYMENT_STATUSES:
+        return resolved(attempt)
+    if attempt.provider_reference is not None or hold.expires_at > database_now():
+        return CheckedPayment(attempt, PaymentOutcome.PENDING)
+    return end(attempt, hold)
+
+
+def lock(attempt: PaymentAttempt) -> tuple[PaymentAttempt, Hold]:
+    """Same lock order as holding and releasing: the school year, then the hold, then the attempt."""
     hold = Hold.objects.get(pk=attempt.hold_id)
     SchoolYear.objects.select_for_update(no_key=True).get(pk=hold.school_year_id)
     hold = Hold.objects.select_for_update().get(pk=hold.pk)
-    attempt = PaymentAttempt.objects.select_for_update().get(pk=attempt.pk)
-    if attempt.status not in OPEN_PAYMENT_STATUSES:
-        return resolved(attempt)
+    return PaymentAttempt.objects.select_for_update().get(pk=attempt.pk), hold
+
+
+def end(attempt: PaymentAttempt, hold: Hold) -> CheckedPayment:
     attempt.status = PaymentAttempt.Status.FAILED
     attempt.save(update_fields=["status"])
     if hold.status == Hold.Status.ACTIVE:

@@ -7,15 +7,14 @@ payment" booking:
 
 ```text
 select locker ──> Hold active (exclusive reservation, expires_at = selection + 30 min)
-                    │ create PaymentAttempt and SumUp checkout
-                    │ valid_until = hold.expires_at
+                    │ "Bezahlen": create PaymentAttempt and SumUp checkout
+                    │ valid_until = hold.expires_at; the hold can no longer be released
                     ├─ verified PAID ──> atomic local transaction:
                     │                    PaymentAttempt succeeded
                     │                    Hold consumed
                     │                    Booking confirmed ("aktiv")
-                    ├─ FAILED ─────────> not terminal; verify/deactivate before retry or release
-                    ├─ EXPIRED / verified unpaid ──> Hold released
-                    └─ guardian goes back ──> deactivate, then verify before releasing
+                    ├─ FAILED ─────────> not terminal; the same checkout stays payable
+                    └─ EXPIRED ────────> PaymentAttempt failed, Hold expired
 Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
                   ──> revoked     (management, e.g. after a chargeback; code disabled)
 ```
@@ -27,12 +26,13 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   rejected while it has an active hold. Closing a booking window prevents new
   holds but lets existing holds finish.
 - **Checkout cannot outlive the hold.** Create the SumUp checkout with
-  `valid_until` equal to the hold's `expires_at`. The hosted page is available
-  for at most 30 minutes. The guardian's back action deactivates the checkout
-  (`DELETE /v0.1/checkouts/{id}`) before releasing the hold. If deactivation
-  reports that it was already processed, retrieve and reconcile the checkout
-  instead. A retry after a verified failed checkout uses the same active hold
-  and a new checkout.
+  `valid_until` equal to the hold's `expires_at`, so SumUp accepts no payment
+  for it after the deadline.
+- **Paying hands the outcome to SumUp.** Once the guardian has pressed
+  "Bezahlen", the hold cannot be released; we never deactivate a checkout.
+  SumUp alone decides whether it ends paid or expired, also when the guardian
+  closes the page. A checkout whose payment link was never handed out cannot
+  be paid, so its attempt closes locally once the deadline has passed.
 - **A deadline does not release an unresolved payment.** At the hold deadline,
   first retrieve the checkout and reconcile its outcome. A verified `PAID`
   checkout consumes the hold and creates the booking even if its notification
@@ -41,8 +41,8 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   continues to block another reservation.
 - **`FAILED` is not terminal.** SumUp's checkout `FAILED` status describes the
   latest processing attempt; it does not by itself prove the checkout can no
-  longer be paid. Do not release the hold based on `FAILED` alone. Deactivate
-  and re-check the checkout before retrying or releasing.
+  longer be paid. The guardian may retry on the same hosted page until the
+  deadline.
 - **Provider notifications and browser returns are hints, not truth.** SumUp's
   checkout `return_url` webhook contains an event type and checkout ID, but is
   unsigned. Accept notifications only for known checkouts, retrieve the
@@ -55,8 +55,9 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   reconciliation checks must safely converge on that result without duplicate
   bookings. Save the attempt/reference before redirecting. If checkout creation
   times out, recover by querying with that reference rather than creating a
-  second checkout. A reconciliation job checks attempts that remain unresolved,
-  since neither the browser return nor webhook delivery is guaranteed.
+  second checkout. A reconciliation job checks every open attempt every
+  minute, since neither the browser return nor webhook delivery is guaranteed;
+  it is what books a payment whose guardian never comes back.
 - **A paid payment that cannot become its booking is a defect.** The hold
   reserves its locker and pupil exclusively until it is consumed or ends, and
   an attempt closes only after the provider confirms the checkout can no

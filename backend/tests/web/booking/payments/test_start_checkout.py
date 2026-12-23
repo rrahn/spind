@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,6 +23,7 @@ class ScriptedProvider:
     def __init__(self) -> None:
         self.failures: list[Exception] = []
         self.created: list[dict[str, Any]] = []
+        self.while_starting: Callable[[], object] = lambda: None
 
     def start_payment(
         self, reference: str, amount_cents: int, currency: str, *, valid_until: datetime, description: str,
@@ -31,6 +33,7 @@ class ScriptedProvider:
             "reference": reference, "amount_cents": amount_cents, "currency": currency, "valid_until": valid_until,
             "redirect_url": redirect_url,
         })
+        self.while_starting()
         if self.failures:
             raise self.failures.pop(0)
         return self.payment(reference)
@@ -149,6 +152,20 @@ class TestCheckoutRecovery:
         assert response.json()["id"] == str(attempt.pk)
         assert (attempt.status, attempt.provider_reference) == ("pending", f"scripted-{attempt.pk}")
         assert [call["reference"] for call in provider.created] == [str(attempt.pk)] * 2
+
+
+    def test_checkout_answered_after_its_attempt_was_closed_hands_out_no_payment_link(
+        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider,
+    ) -> None:
+        # SumUp answers slowly while the deadline passes and reconciling closes the attempt that has no link yet.
+        hold = hold_locker(client, inventory["pupil"], inventory["locker"])
+        provider.while_starting = lambda: PaymentAttempt.objects.filter(hold=hold).update(status="failed")
+
+        response = checkout(client, hold)
+
+        assert response.status_code == 409
+        assert "checkout_url" not in response.json()
+        assert PaymentAttempt.objects.get(hold=hold).checkout_url == ""
 
 
 class TestCheckoutRejections:

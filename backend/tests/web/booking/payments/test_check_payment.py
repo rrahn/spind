@@ -10,7 +10,14 @@ from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, PaymentAttempt, Pupil, User
-from locker_tools.web.booking.payments import PaymentResult, PaymentStatus, ProviderPayment, ProviderUnavailable
+from locker_tools.web.booking.payments import (
+    PaymentOutcome,
+    PaymentResult,
+    PaymentStatus,
+    ProviderPayment,
+    ProviderUnavailable,
+    check_attempt,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -302,6 +309,32 @@ class TestCheckWithoutAnswer:
 
         assert check(client, attempt).json()["status"] == "pending"
         assert reader.reads == []
+
+    @pytest.mark.parametrize("status", ["created", "unknown"])
+    def test_attempt_without_a_checkout_past_its_deadline_closes_without_asking_the_provider(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader, status: str,
+    ) -> None:
+        # Nobody got its payment link, so nobody can pay it.
+        PaymentAttempt.objects.filter(pk=attempt.pk).update(status=status, provider_reference=None, checkout_url="")
+        Hold.objects.filter(pk=hold.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+
+        assert check(client, attempt).json()["status"] == "closed"
+        attempt.refresh_from_db()
+        hold.refresh_from_db()
+        assert (attempt.status, hold.status) == ("failed", "expired")
+        assert reader.reads == []
+
+    def test_attempt_that_got_its_checkout_meanwhile_is_not_closed(
+        self, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader,
+    ) -> None:
+        stale = PaymentAttempt.objects.get(pk=attempt.pk)
+        stale.provider_reference = None
+        Hold.objects.filter(pk=hold.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        reader.state = state(attempt, PaymentStatus.OPEN)
+
+        assert check_attempt(stale, lambda: reader).outcome == PaymentOutcome.PENDING
+        attempt.refresh_from_db()
+        assert attempt.status == "pending"
 
 
 class TestCheckAccess:
