@@ -46,9 +46,9 @@ test('guardian pays a reserved locker with a sandbox card and sees it booked', a
         await (await cardField(page, 'Card number')).pressSequentially(CARD.number);
         await (await cardField(page, 'Expiration date')).pressSequentially(CARD.expiry);
         await (await cardField(page, 'CVV')).pressSequentially(CARD.cvv);
-        const pay = page.getByRole('button', { name: /^Pay / });
-        await pay.click();
-        await expect(pay).toBeHidden({ timeout: 60000 });
+        await page.getByRole('button', { name: /^Pay / }).click();
+        // Leaving earlier, e.g. through SumUp's Exit link, would abandon the payment.
+        await expect(page.getByText(/success|erfolgreich/i).first()).toBeVisible({ timeout: 60000 });
     });
 
     await test.step('Return to Spind and see the locker booked', async () => {
