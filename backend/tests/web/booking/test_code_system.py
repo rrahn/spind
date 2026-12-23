@@ -3,6 +3,7 @@ from collections.abc import Callable
 import pytest
 
 from locker_tools.web.booking.code_system import AccessCode, CodeSystem, LockUnknown
+from locker_tools.web.code_simulator.simulator import SimulatorCodeSystem
 
 
 class _DummyCodeSystem:
@@ -21,7 +22,19 @@ class _DummyCodeSystem:
         return self._code
 
 
-@pytest.mark.parametrize("make_code_system", [pytest.param(_DummyCodeSystem, id="dummy")])
+def _make_simulator(lock_ref: str) -> CodeSystem:
+    adapter = SimulatorCodeSystem(bytes(32))
+    adapter.provision_lock(lock_ref)
+    return adapter
+
+
+@pytest.mark.parametrize(
+    "make_code_system",
+    [
+        pytest.param(_DummyCodeSystem, id="dummy"),
+        pytest.param(_make_simulator, id="simulator", marks=pytest.mark.django_db),
+    ],
+)
 class TestCodeSystem:
     @pytest.fixture
     def lock(self, make_code_system: Callable[[str], CodeSystem]) -> tuple[CodeSystem, str]:

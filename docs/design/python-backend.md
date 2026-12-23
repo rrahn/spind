@@ -79,6 +79,13 @@ invalidates the current code and returns its replacement. Both return
 means the operation is safe to retry. `OutcomeUnknown` applies only to
 replacement: read and reconcile the lock state before attempting another one.
 
+The in-process simulator requires explicit provisioning of each simulated lock.
+It uses four-digit codes and stores them encrypted in its own PostgreSQL table.
+Repeated provisioning leaves the current code unchanged. Tests install the
+simulator app; development can opt in with `CODE_SIMULATOR_ENABLED=true`.
+Non-debug deployments do not install it and reject attempts to enable it.
+Neither booking nor an HTTP route calls this adapter yet.
+
 ## Available Python REST interface
 
 OpenAPI: `http://localhost:3000/api/v1/openapi.json`; interactive docs:

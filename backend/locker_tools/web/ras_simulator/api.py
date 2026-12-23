@@ -1,4 +1,3 @@
-import base64
 import hashlib
 import hmac
 import logging
@@ -6,29 +5,17 @@ import re
 import secrets
 
 from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.conf import settings
 from django.db import DatabaseError, transaction
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from ninja import Router
 
+from ..simulator_encryption import decrypt, encrypt
 from .models import SimulatedLock
 
 logger = logging.getLogger(__name__)
 router = Router(auth=None, tags=["ras-simulator"])
 LOCKER_UID = re.compile(r"[A-Za-z0-9_-]{1,80}")
-NONCE_BYTES = 12
-
-
-def encrypt(code: str, key: bytes, locker_uid: str) -> str:
-    nonce = secrets.token_bytes(NONCE_BYTES)
-    sealed = AESGCM(key).encrypt(nonce, code.encode(), locker_uid.encode())
-    return base64.b64encode(nonce + sealed).decode()
-
-
-def decrypt(value: str, key: bytes, locker_uid: str) -> str:
-    payload = base64.b64decode(value)
-    return AESGCM(key).decrypt(payload[:NONCE_BYTES], payload[NONCE_BYTES:], locker_uid.encode()).decode()
 
 
 def generate_code(locker_uid: str, key: bytes) -> str:
