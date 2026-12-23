@@ -153,7 +153,8 @@ returns 409, and 404 for another guardian's hold. Price and currency come from t
 hold's school year, never from the request. The hold gets one open payment
 attempt whose id is the provider reference; it is saved before the provider is
 called, outside any database transaction. Repeating the call returns the stored
-checkout without contacting the provider. If the provider is unreachable or gives no
+checkout without contacting the provider. The provider sends the guardian back to
+`/konto/zahlung/{attempt id}`. If the provider is unreachable or gives no
 definite answer, the attempt becomes `unknown` and the call returns 503; a retry
 starts the payment again with the same reference, and the provider returns the
 checkout it already has for it. If the attempt was closed while the provider
@@ -241,7 +242,9 @@ Parent-facing React routes: `/registrieren` (signup), `/registrieren/bestaetigen
 design B: own children, current and past bookings, and whether management has
 released a school year for booking; the header account menu holds page links and
 Abmelden; redirects to `/anmelden` without a session) and
-`/konto/schliessfach/:pupilId` (the [locker picker](locker-picker.md) draft). A child can be booked for
+`/konto/schliessfach/:pupilId` (the [locker picker](locker-picker.md) draft) and
+`/konto/zahlung/:attemptId` (back from the payment page: checks the attempt, again every
+few seconds while it is pending, and opens the overview once the locker is booked). A child can be booked for
 the released year only when its current class belongs to that year and it has no
 active booking. Bookings show the class label they were booked with.
 The released year is the guardian school's year with `booking_enabled` whose

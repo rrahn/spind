@@ -59,6 +59,8 @@ export async function getLockerMap(pupilId: string): Promise<LockerMapResult> {
 const csrfToken = () => document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1] ?? '';
 
 async function post(path: string, body: unknown): Promise<Response> {
+    // A fresh browser, e.g. one returning from the payment page, has no CSRF cookie until allauth's config sets it.
+    if (!csrfToken()) await fetch('/_allauth/browser/v1/config', { credentials: 'same-origin' });
     return fetch(path, {
         method: 'POST',
         credentials: 'same-origin',
@@ -122,5 +124,32 @@ export async function startCheckout(holdId: string): Promise<CheckoutResult> {
         return { kind: 'failed' };
     } catch {
         return { kind: 'failed' };
+    }
+}
+
+// 'provider-unavailable' (503): the provider gave no answer; nothing changed and a later check may succeed.
+export type PaymentCheckResult =
+    | { kind: 'booked' }
+    | { kind: 'pending' }
+    | { kind: 'failed'; checkoutUrl: string }
+    | { kind: 'closed' }
+    | { kind: 'signed-out' }
+    | { kind: 'not-found' }
+    | { kind: 'provider-unavailable' }
+    | { kind: 'error' };
+
+export async function checkPayment(attemptId: string): Promise<PaymentCheckResult> {
+    try {
+        const response = await post(`/api/v1/payment-attempts/${encodeURIComponent(attemptId)}/check`, {});
+        if (response.ok) {
+            const body: { status: 'booked' | 'pending' | 'failed' | 'closed'; checkout_url: string } = await response.json();
+            return body.status === 'failed' ? { kind: 'failed', checkoutUrl: body.checkout_url } : { kind: body.status };
+        }
+        if (response.status === 401) return { kind: 'signed-out' };
+        if (response.status === 404) return { kind: 'not-found' };
+        if (response.status === 503) return { kind: 'provider-unavailable' };
+        return { kind: 'error' };
+    } catch {
+        return { kind: 'error' };
     }
 }

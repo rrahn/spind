@@ -155,7 +155,7 @@ test.describe('guardian picks a locker', () => {
         expect(holds).toEqual([]);
 
         await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
-        expect(holds).toEqual([{ pupil_id: 'p1', locker_id: 'l101-7' }]);
+        await expect.poll(() => holds).toEqual([{ pupil_id: 'p1', locker_id: 'l101-7' }]);
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Fach 101-10, frei' })).toBeDisabled();
     });

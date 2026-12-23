@@ -1,6 +1,6 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLockerMap, releaseHold, reserveLocker, startCheckout } from './lockerMap.ts';
+import { checkPayment, getLockerMap, releaseHold, reserveLocker, startCheckout } from './lockerMap.ts';
 import { demoLockerMap } from './lockerMap.fixture.ts';
 
 type Call = { url: string; init: RequestInit };
@@ -131,5 +131,34 @@ describe('starting a checkout', () => {
         assert.deepEqual(await startCheckout('h1'), { kind: 'failed' });
         failNetwork();
         assert.deepEqual(await startCheckout('h1'), { kind: 'failed' });
+    });
+});
+
+describe('checking a payment', () => {
+    beforeEach(signedInWithCsrfToken);
+
+    test('gets a CSRF cookie first when the browser returns from the payment page without one', async () => {
+        const cookies = { cookie: 'sessionid=x' };
+        Object.defineProperty(globalThis, 'document', { configurable: true, value: cookies });
+        globalThis.fetch = async (input, init) => {
+            calls.push({ url: String(input), init: init ?? {} });
+            if (String(input).endsWith('/config')) cookies.cookie = 'sessionid=x; csrftoken=fresh-token';
+            return new Response(JSON.stringify({ id: 'a1', status: 'pending', checkout_url: 'u', booking_id: null }), { status: 200 });
+        };
+        assert.deepEqual(await checkPayment('a1'), { kind: 'pending' });
+        assert.deepEqual(calls.map(call => call.url), ['/_allauth/browser/v1/config', '/api/v1/payment-attempts/a1/check']);
+        assert.equal((calls[1].init.headers as Record<string, string>)['X-CSRFToken'], 'fresh-token');
+    });
+
+    test('keeps the checkout of a declined payment and tells a missing session, an unknown attempt and an unreachable provider apart', async () => {
+        respondWith(200, { id: 'a1', status: 'failed', checkout_url: 'https://checkout.sumup.com/pay/a1', booking_id: null });
+        assert.deepEqual(await checkPayment('a1'), { kind: 'failed', checkoutUrl: 'https://checkout.sumup.com/pay/a1' });
+        assert.equal(calls.length, 1);
+        respondWith(401);
+        assert.deepEqual(await checkPayment('a1'), { kind: 'signed-out' });
+        respondWith(404);
+        assert.deepEqual(await checkPayment('a1'), { kind: 'not-found' });
+        respondWith(503);
+        assert.deepEqual(await checkPayment('a1'), { kind: 'provider-unavailable' });
     });
 });
