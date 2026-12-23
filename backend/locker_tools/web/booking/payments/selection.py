@@ -1,3 +1,5 @@
+from functools import cache
+
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from sumup import Sumup
@@ -13,8 +15,14 @@ def payment_provider() -> PaymentProvider:
     """The provider configured by ``PAYMENT_PROVIDER``; unavailable while its account is not configured."""
     if missing := missing_payment_settings():
         raise ProviderUnavailable(f"Payments need {', '.join(missing)}.")
-    client = Sumup(api_key=settings.SUMUP_API_KEY, timeout=SUMUP_TIMEOUT_SECONDS)
-    return SumUpPaymentProvider(client.checkouts, settings.SUMUP_MERCHANT_CODE)
+    return sumup_provider(settings.SUMUP_API_KEY, settings.SUMUP_MERCHANT_CODE)
+
+
+@cache
+def sumup_provider(api_key: str, merchant_code: str) -> SumUpPaymentProvider:
+    # One thread-safe HTTP client per process and account reuses connections; it lives until the process exits.
+    client = Sumup(api_key=api_key, timeout=SUMUP_TIMEOUT_SECONDS)
+    return SumUpPaymentProvider(client.checkouts, merchant_code)
 
 
 def missing_payment_settings() -> list[str]:

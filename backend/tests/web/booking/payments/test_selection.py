@@ -22,6 +22,13 @@ class TestPaymentProviderSelection:
         assert isinstance(provider, SumUpPaymentProvider)
         assert provider.merchant_code == "MTEST"
 
+    def test_requests_share_one_client_per_account(self, sumup: Any) -> None:
+        first = payment_provider()
+
+        assert payment_provider() is first
+        sumup.SUMUP_MERCHANT_CODE = "MOTHER"
+        assert payment_provider() is not first
+
     @pytest.mark.parametrize("missing", ["SUMUP_API_KEY", "SUMUP_MERCHANT_CODE"])
     def test_missing_sumup_account_makes_payments_unavailable(self, sumup: Any, missing: str) -> None:
         setattr(sumup, missing, "")
