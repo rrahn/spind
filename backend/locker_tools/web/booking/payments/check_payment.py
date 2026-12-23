@@ -5,7 +5,7 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 
-from ..models import Booking, Hold, PaymentAttempt, SchoolYear, User
+from ..models import Booking, Hold, PaymentAttempt, Pupil, SchoolYear, User
 from ..models.payment_attempt import OPEN_PAYMENT_STATUSES
 from ..services import database_now
 from .checked_payment import CheckedPayment
@@ -76,9 +76,11 @@ def confirm(attempt: PaymentAttempt, result: PaymentResult) -> CheckedPayment:
             result.id, attempt.pk, result.amount_cents, result.currency, attempt.amount_cents, attempt.currency,
         )
         return CheckedPayment(attempt, PaymentOutcome.PENDING)
-    # Same lock order as holding, releasing and starting a checkout: the school year, then the hold.
+    # Same lock order as holding a locker: the school year, then the pupil the booking refers to, then the hold.
+    # Locking the hold first would wait for the pupil while holding it, deadlocking with a hold in the next year.
     hold = Hold.objects.select_related("slot").get(pk=attempt.hold_id)
     SchoolYear.objects.select_for_update(no_key=True).get(pk=hold.school_year_id)
+    Pupil.objects.select_for_update().get(pk=hold.pupil_id)
     hold = Hold.objects.select_for_update().select_related("slot").get(pk=hold.pk)
     attempt = PaymentAttempt.objects.select_for_update().get(pk=attempt.pk)
     if attempt.status not in OPEN_PAYMENT_STATUSES:
