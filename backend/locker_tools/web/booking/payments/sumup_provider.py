@@ -31,6 +31,9 @@ class SumUpPaymentProvider:
                 merchant_code=self.merchant_code, description=description, valid_until=valid_until,
                 redirect_url=redirect_url, hosted_checkout={"enabled": True},
             )
+        # The SDK raises ValueError for an answer it cannot read: malformed JSON or a body off the checkout schema.
+        except ValueError as error:
+            raise unavailable(f"Starting payment {reference}", error) from error
         except APIError as error:
             if error.status != CONFLICT:
                 raise unavailable(f"Starting payment {reference}", error) from error
@@ -44,7 +47,7 @@ class SumUpPaymentProvider:
     def find_payment(self, reference: str) -> ProviderPayment | None:
         try:
             checkouts = self.checkouts.list(checkout_reference=reference)
-        except APIError as error:
+        except (APIError, ValueError) as error:
             raise unavailable(f"Finding payment {reference}", error) from error
         return provider_payment(checkouts[0]) if checkouts else None
 
@@ -55,6 +58,6 @@ def provider_payment(checkout: Checkout | CheckoutSuccess) -> ProviderPayment:
     return ProviderPayment(id=checkout.id, pay_url=checkout.hosted_checkout_url)
 
 
-def unavailable(action: str, error: APIError) -> ProviderUnavailable:
+def unavailable(action: str, error: APIError | ValueError) -> ProviderUnavailable:
     logger.warning("%s failed at SumUp: %s", action, error)
     return ProviderUnavailable(f"{action} failed at SumUp: {error}")

@@ -96,7 +96,9 @@ class TestStartPayment:
         answer(401, {"title": "Unauthorized"}),
         fail(httpx.ReadTimeout),
         fail(httpx.ConnectError),
-    ], ids=["server-error", "rate-limited", "unauthorized", "timeout", "unreachable"])
+        lambda request: httpx.Response(201, text="<html>maintenance</html>"),
+        answer(201, {"id": ["not", "a", "string"]}),
+    ], ids=["server-error", "rate-limited", "unauthorized", "timeout", "unreachable", "not-json", "unreadable-checkout"])
     def test_answer_without_a_checkout_is_unavailable(self, handler: Handler) -> None:
         with pytest.raises(ProviderUnavailable):
             start(SumUpDouble(handler).provider())
@@ -119,6 +121,7 @@ class TestFindPayment:
     def test_unknown_reference_has_no_payment(self) -> None:
         assert SumUpDouble(answer(200, [])).provider().find_payment("ref-2") is None
 
-    def test_failed_lookup_is_unavailable(self) -> None:
+    @pytest.mark.parametrize("handler", [fail(httpx.ConnectError), answer(200, {"not": "a list"})], ids=["unreachable", "unreadable"])
+    def test_failed_lookup_is_unavailable(self, handler: Handler) -> None:
         with pytest.raises(ProviderUnavailable):
-            SumUpDouble(fail(httpx.ConnectError)).provider().find_payment("ref-2")
+            SumUpDouble(handler).provider().find_payment("ref-2")
