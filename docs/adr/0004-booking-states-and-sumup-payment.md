@@ -57,13 +57,14 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   times out, recover by querying with that reference rather than creating a
   second checkout. A reconciliation job checks attempts that remain unresolved,
   since neither the browser return nor webhook delivery is guaranteed.
-- **Unexpected paid payments need staff review, not automatic refunds.** If a
-  verified `PAID` checkout cannot safely become a booking (for example, its
-  amount or merchant does not match, or a booking invariant is violated), keep
-  the payment and attempt recorded as needing review, alert staff, and do not
-  create a mismatched booking. Staff decide the resolution and issue a manual
-  refund when appropriate. Automatic late-payment refunds are not part of this
-  design.
+- **A paid payment that cannot become its booking is a defect.** The hold
+  reserves its locker and pupil exclusively until it is consumed or ends, and
+  an attempt closes only after the provider confirms the checkout can no
+  longer be paid. So a verified `PAID` checkout whose reference, amount or
+  currency does not match, or whose booking would break an invariant, is a
+  bug, not a business case. Log an error, create no booking, and leave the
+  attempt open so the next check retries it once the defect is fixed. There
+  is no `needs_review` status and no automatic refund.
 - **"Old" is derived, not stored.** A confirmed booking is current until its
   school year's access term ends (`SchoolYear.access_ends`, a fixed date in
   the summer holidays); from then on the guardian overview lists it as past.
@@ -75,16 +76,15 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
   term starts may codes of the previous year's bookings be reset. A next-year
   booking never replaces the current occupant's code before then.
 - **Cancellation refund rule is open**: full before the school year starts,
-  pro rata or none. This is a business decision for #73, separate from the
-  manual-review path for a payment that cannot become a booking.
+  pro rata or none. This is a business decision for #73.
 
 `Booking.status` holds `confirmed`, `cancelled` and `revoked`. Whether a
 confirmed booking is current or historical is derived from its school year's
 access end; `ended` is not a stored booking state. The existing `pending` state is
 transitional legacy state: it stays until checkout is implemented for #69, when
 payment outcomes move to `PaymentAttempt` and a booking is created only after
-payment is verified. Attempts that cannot be safely reconciled require staff
-review; they are not automatically refunded.
+payment is verified. A paid attempt that cannot become its booking stays open
+and is logged as an error; it is not automatically refunded.
 
 Sources: [Hosted Checkout](https://developer.sumup.com/online-payments/checkouts/hosted-checkout/),
 [Checkout webhooks](https://developer.sumup.com/online-payments/webhooks/),

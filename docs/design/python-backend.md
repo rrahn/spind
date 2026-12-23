@@ -86,6 +86,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | `PUT /api/v1/pupils/{id}` with `{"first_name", "last_name", "class_id": "UUID" or null}`: replace the pupil's name and current class in one transaction; the class must be in a selectable school year, and existing holds and bookings keep the class they were made with |
 | Verified guardian | Create/list/release own holds; list own bookings and create/list support tickets |
 | Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
+| Verified guardian | `POST /api/v1/payment-attempts/{id}/check`: ask the provider about an own payment attempt and apply a definite outcome; returns the attempt `id`, `status` (`booked`, `pending`, `failed` or `closed`), `checkout_url` and `booking_id` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
 | Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
@@ -159,14 +160,33 @@ checkout it already has for it.
 
 While a hold has an open attempt, its locker stays held after the deadline: it is
 not expired, still blocks other selections and the locker map, is not reported as
-expired, and cannot be released (409). Resolving attempts comes with payment
-confirmation.
+expired, cannot be released (409), and its locker cannot be taken out of service.
+
+`POST /api/v1/payment-attempts/{id}/check` resolves an attempt; 404 for another
+guardian's attempt. The provider is asked outside any database transaction and
+its answer applied in one transaction under the same locks as holding and
+releasing:
+
+| Provider says | Result | Local change |
+|---|---|---|
+| paid, reference/amount/currency match | `booked` | booking confirmed, attempt `succeeded`, hold `consumed` |
+| paid, but mismatching or booking invalid | `pending` | none; error logged, the next check retries |
+| declined | `failed` | none; the guardian may retry at the same `checkout_url` |
+| closed | `closed` | attempt `failed`, hold `expired` after its deadline, otherwise `released` |
+| open, or no checkout created yet | `pending` | none |
+| no answer | 503 | none |
+
+An attempt already `succeeded` or `failed` answers from the database without
+asking the provider, so repeated checks converge on one booking.
 
 The provider is SumUp Hosted Checkout, reached through the `sumup` SDK behind the
 `PaymentProvider` port. The reference is SumUp's `checkout_reference`; a 409 for an
 existing reference is answered by listing checkouts with that reference. Server
 errors, rate limits, rejected credentials, timeouts and a checkout without a hosted
-payment page all count as no definite answer. `SUMUP_API_KEY` and
+payment page all count as no definite answer. Reading a checkout maps SumUp's
+`PENDING`, `FAILED`, `PAID` and `EXPIRED` to open, declined, paid and closed; a 404,
+an unknown status, an amount that is not whole cents or another merchant is no definite answer either,
+never closed. `SUMUP_API_KEY` and
 `SUMUP_MERCHANT_CODE` configure the account. Without them the server refuses to
 start unless `DJANGO_DEBUG=true`; in development, paying then returns 503 before an
 attempt is saved. Use a sandbox key (`sup_sk_…`) outside production. Tests never
@@ -305,8 +325,8 @@ credentials.
 - A guardian booking UI. The legacy React/Express/MySQL booking form was removed
   (kept on the `backup/legacy-express-mysql` branch); the 30-minute hold API has
   no screen yet, and no legacy MySQL data is imported.
-- Webhooks, refunds, late-payment recovery and a paid booking confirmation
-  service; checkout only starts the SumUp payment. There is no
+- Webhooks, refunds, releasing a hold with an open attempt and reconciling
+  attempts nobody checks. Bookings are created only by a verified payment check; there is no
   create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
