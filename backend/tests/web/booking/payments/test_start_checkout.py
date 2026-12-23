@@ -9,37 +9,38 @@ from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.booking.models import Hold, Locker, PaymentAttempt, Pupil, User
-from locker_tools.web.booking.payments import DuplicateCheckout, ProviderCheckout, ProviderUnavailable
+from locker_tools.web.booking.payments import ProviderPayment, ProviderUnavailable
 
 pytestmark = pytest.mark.django_db
 
 
 class ScriptedProvider:
-    """Records calls; each create raises the next scripted exception, or succeeds once the script is used up."""
+    """Records calls; each start raises the next scripted exception, or succeeds once the script is used up."""
 
     name = "scripted"
 
     def __init__(self) -> None:
         self.failures: list[Exception] = []
         self.created: list[dict[str, Any]] = []
-        self.lookups: list[str] = []
 
-    def create_checkout(
+    def start_payment(
         self, reference: str, amount_cents: int, currency: str, *, valid_until: datetime, description: str,
-        redirect_url: str, return_url: str | None,
-    ) -> ProviderCheckout:
-        self.created.append({"reference": reference, "amount_cents": amount_cents, "currency": currency, "valid_until": valid_until})
+        redirect_url: str,
+    ) -> ProviderPayment:
+        self.created.append({
+            "reference": reference, "amount_cents": amount_cents, "currency": currency, "valid_until": valid_until,
+            "redirect_url": redirect_url,
+        })
         if self.failures:
             raise self.failures.pop(0)
-        return self.checkout(reference)
+        return self.payment(reference)
 
-    def find_checkout_by_reference(self, reference: str) -> ProviderCheckout | None:
-        self.lookups.append(reference)
-        return self.checkout(reference)
+    def find_payment(self, reference: str) -> ProviderPayment | None:
+        return self.payment(reference)
 
     @staticmethod
-    def checkout(reference: str) -> ProviderCheckout:
-        return ProviderCheckout(checkout_id=f"scripted-{reference}", checkout_url=f"https://pay.example.invalid/{reference}")
+    def payment(reference: str) -> ProviderPayment:
+        return ProviderPayment(id=f"scripted-{reference}", pay_url=f"https://pay.example.invalid/{reference}")
 
 
 @pytest.fixture
@@ -71,8 +72,9 @@ def guardian_client(user: User) -> Client:
 
 class TestStartCheckout:
     def test_attempt_takes_price_from_the_school_year_and_checkout_lasts_as_long_as_the_hold(
-        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider,
+        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider, settings: Any,
     ) -> None:
+        settings.FRONTEND_URL = "https://spind.example.invalid"
         inventory["year"].price_cents = 2350
         inventory["year"].save(update_fields=["price_cents"])
         hold = hold_locker(client, inventory["pupil"], inventory["locker"])
@@ -90,7 +92,10 @@ class TestStartCheckout:
         assert (attempt.amount_cents, attempt.currency, attempt.provider) == (2350, "EUR", "scripted")
         assert attempt.provider_reference == f"scripted-{attempt.pk}"
         assert provider.created == [
-            {"reference": str(attempt.pk), "amount_cents": 2350, "currency": "EUR", "valid_until": hold.expires_at},
+            {
+                "reference": str(attempt.pk), "amount_cents": 2350, "currency": "EUR", "valid_until": hold.expires_at,
+                "redirect_url": "https://spind.example.invalid/konto",
+            },
         ]
 
     def test_repeated_call_returns_the_same_checkout_without_asking_the_provider_again(
@@ -103,16 +108,17 @@ class TestStartCheckout:
         assert len(provider.created) == 1
         assert PaymentAttempt.objects.filter(hold=hold).count() == 1
 
-    def test_configured_fake_provider_links_to_the_test_payment_page(
+    def test_without_a_sumup_account_payment_is_unavailable_and_nothing_is_started(
         self, client: Client, inventory: dict[str, Any], settings: Any,
     ) -> None:
-        settings.FRONTEND_URL = "https://spind.example.invalid"
+        settings.SUMUP_API_KEY = ""
         hold = hold_locker(client, inventory["pupil"], inventory["locker"])
 
-        data = checkout(client, hold).json()
+        response = checkout(client, hold)
 
-        assert data["checkout_url"] == f"https://spind.example.invalid/konto/testzahlung/{data['id']}"
-        assert PaymentAttempt.objects.get(pk=data["id"]).provider_reference == f"fake-{data['id']}"
+        assert response.status_code == 503
+        assert "try again" in response.json()["detail"]
+        assert not PaymentAttempt.objects.exists()
 
 
 class TestCheckoutRecovery:
@@ -129,10 +135,10 @@ class TestCheckoutRecovery:
         attempt = PaymentAttempt.objects.get(hold=hold)
         assert (attempt.status, attempt.provider_reference, attempt.checkout_url) == ("unknown", None, "")
 
-    def test_retry_finds_the_checkout_created_before_the_timeout_through_the_same_reference(
+    def test_retry_after_the_timeout_starts_the_payment_again_with_the_same_reference(
         self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider,
     ) -> None:
-        provider.failures = [ProviderUnavailable("timeout"), DuplicateCheckout("reference exists")]
+        provider.failures = [ProviderUnavailable("timeout")]
         hold = hold_locker(client, inventory["pupil"], inventory["locker"])
         checkout(client, hold)
 
@@ -143,28 +149,6 @@ class TestCheckoutRecovery:
         assert response.json()["id"] == str(attempt.pk)
         assert (attempt.status, attempt.provider_reference) == ("pending", f"scripted-{attempt.pk}")
         assert [call["reference"] for call in provider.created] == [str(attempt.pk)] * 2
-        assert provider.lookups == [str(attempt.pk)]
-
-    def test_retry_creates_the_checkout_when_the_provider_never_got_the_first_request(
-        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider,
-    ) -> None:
-        provider.failures = [ProviderUnavailable("connection refused")]
-        hold = hold_locker(client, inventory["pupil"], inventory["locker"])
-        checkout(client, hold)
-
-        assert checkout(client, hold).json()["status"] == "pending"
-        assert PaymentAttempt.objects.filter(hold=hold).count() == 1
-        assert provider.lookups == []
-
-    def test_duplicate_reference_that_cannot_be_found_stays_unknown(
-        self, client: Client, inventory: dict[str, Any], provider: ScriptedProvider, monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        provider.failures = [DuplicateCheckout("reference exists")]
-        monkeypatch.setattr(provider, "find_checkout_by_reference", lambda reference: None)
-        hold = hold_locker(client, inventory["pupil"], inventory["locker"])
-
-        assert checkout(client, hold).status_code == 503
-        assert PaymentAttempt.objects.get(hold=hold).status == "unknown"
 
 
 class TestCheckoutRejections:
@@ -209,14 +193,14 @@ class TestOneOpenAttemptPerHold:
 
     @pytest.mark.parametrize("status", ["created", "pending", "unknown"])
     def test_database_rejects_a_second_open_attempt(self, hold: Hold, status: str) -> None:
-        PaymentAttempt.objects.create(hold=hold, provider="fake", amount_cents=2000, currency="EUR", status="pending")
+        PaymentAttempt.objects.create(hold=hold, provider="sumup", amount_cents=2000, currency="EUR", status="pending")
 
         with pytest.raises(IntegrityError) as duplicate, transaction.atomic():
-            PaymentAttempt.objects.create(hold=hold, provider="fake", amount_cents=2000, currency="EUR", status=status)
+            PaymentAttempt.objects.create(hold=hold, provider="sumup", amount_cents=2000, currency="EUR", status=status)
         assert duplicate.value.__cause__.diag.constraint_name == "one_open_payment_attempt_per_hold"  # type: ignore[union-attr]
 
-    def test_a_failed_attempt_allows_a_new_checkout(self, client: Client, hold: Hold) -> None:
-        failed = PaymentAttempt.objects.create(hold=hold, provider="fake", amount_cents=2000, currency="EUR", status="failed")
+    def test_a_failed_attempt_allows_a_new_checkout(self, client: Client, hold: Hold, provider: ScriptedProvider) -> None:
+        failed = PaymentAttempt.objects.create(hold=hold, provider="sumup", amount_cents=2000, currency="EUR", status="failed")
 
         data = checkout(client, hold).json()
 
@@ -230,7 +214,7 @@ class TestHoldWithOpenPaymentAttempt:
     @pytest.fixture
     def hold(self, client: Client, inventory: dict[str, Any]) -> Hold:
         hold = hold_locker(client, inventory["pupil"], inventory["locker"])
-        PaymentAttempt.objects.create(hold=hold, provider="fake", amount_cents=2000, currency="EUR", status="pending")
+        PaymentAttempt.objects.create(hold=hold, provider="sumup", amount_cents=2000, currency="EUR", status="pending")
         Hold.objects.filter(pk=hold.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
         return hold
 

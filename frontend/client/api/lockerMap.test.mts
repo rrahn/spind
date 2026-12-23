@@ -107,8 +107,8 @@ describe('starting a checkout', () => {
     beforeEach(signedInWithCsrfToken);
 
     test('posts an empty body with the current CSRF token and returns the checkout URL', async () => {
-        respondWith(200, { id: 'a1', status: 'pending', checkout_url: 'http://app.example.invalid/konto/testzahlung/a1', expires_at: '2027-09-01T08:30:00Z' });
-        assert.deepEqual(await startCheckout('h 1'), { kind: 'ok', checkoutUrl: 'http://app.example.invalid/konto/testzahlung/a1' });
+        respondWith(200, { id: 'a1', status: 'pending', checkout_url: 'https://checkout.sumup.com/pay/a1', expires_at: '2027-09-01T08:30:00Z' });
+        assert.deepEqual(await startCheckout('h 1'), { kind: 'ok', checkoutUrl: 'https://checkout.sumup.com/pay/a1' });
         assert.equal(calls[0].url, '/api/v1/holds/h%201/checkout');
         assert.equal(calls[0].init.method, 'POST');
         assert.equal((calls[0].init.headers as Record<string, string>)['X-CSRFToken'], 'current-token');

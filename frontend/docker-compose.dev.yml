@@ -1,12 +1,13 @@
 services:
   backend:
     build: ../backend
-    networks: [api, data]
+    networks: [api, data, payments]
     environment:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
-      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+      SUMUP_API_KEY: ${SUMUP_API_KEY:-}
+      SUMUP_MERCHANT_CODE: ${SUMUP_MERCHANT_CODE:-}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-lockerdb}
@@ -94,5 +95,7 @@ networks:
     internal: true
   data:
     internal: true
+  # Outbound only, for the backend to reach SumUp; no other service joins it.
+  payments:
   # Docker needs a non-internal network to publish Mailpit's loopback inbox.
   inbox:

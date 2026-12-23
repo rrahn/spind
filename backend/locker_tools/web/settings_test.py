@@ -11,3 +11,6 @@ SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
 # Test-only: a fast hasher keeps the suite quick. Tests that cover real hashing opt into Argon2id explicitly.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+# Lets startup pass; tests/web/conftest.py clears the key again so no test reaches SumUp by accident.
+SUMUP_API_KEY = "test-only-not-a-sumup-key"
+SUMUP_MERCHANT_CODE = "MTEST"

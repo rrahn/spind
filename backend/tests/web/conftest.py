@@ -25,6 +25,12 @@ def fresh_rate_limits():
     cache.clear()
 
 
+@pytest.fixture(autouse=True)
+def no_payment_account(settings):
+    # Startup needs an account; no test may reach SumUp unless it opts in, so payments answer 503 by default.
+    settings.SUMUP_API_KEY = ""
+
+
 @pytest.fixture
 def guardian(db):
     user = User.objects.create_user(username="parent", email="parent@example.invalid", password="Correct-test-password-523!")
