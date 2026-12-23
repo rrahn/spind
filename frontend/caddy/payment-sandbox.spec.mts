@@ -10,18 +10,19 @@ test.use({ baseURL: `http://localhost:${process.env.APP_PORT ?? '3100'}` });
 // Frictionless 3-D Secure success in the SumUp sandbox; any future expiry and CVV are accepted.
 const CARD = { number: '4200000000000091', expiry: '12/30', cvv: '123', name: 'Ada Beispiel' };
 
-async function cardForm(page: Page): Promise<Page | Frame> {
-    const number = /Kartennummer|Card number/i;
+// SumUp renders each card field in its own iframe; find the frame that holds the named field.
+async function cardField(page: Page, name: string) {
+    let found: Frame | undefined;
     await expect.poll(async () => {
         for (const frame of page.frames()) {
-            if (await frame.getByLabel(number).count()) return true;
+            if (await frame.getByRole('textbox', { name, exact: true }).count()) {
+                found = frame;
+                return true;
+            }
         }
         return false;
-    }, { timeout: 30000 }).toBe(true);
-    for (const frame of page.frames()) {
-        if (await frame.getByLabel(number).count()) return frame;
-    }
-    return page;
+    }, { message: `SumUp card field "${name}"`, timeout: 30000 }).toBe(true);
+    return found!.getByRole('textbox', { name, exact: true });
 }
 
 test('guardian pays a reserved locker with a sandbox card and sees it booked', async ({ page }) => {
@@ -41,22 +42,20 @@ test('guardian pays a reserved locker with a sandbox card and sees it booked', a
     });
 
     await test.step('Pay on the SumUp hosted checkout', async () => {
-        await page.waitForLoadState('networkidle');
-        await test.info().attach('sumup-checkout.html', { body: await page.content(), contentType: 'text/html' });
-        await test.info().attach('sumup-frames.txt', { body: page.frames().map(frame => frame.url()).join('\n'), contentType: 'text/plain' });
-        const form = await cardForm(page);
-        await form.getByLabel(/Kartennummer|Card number/i).fill(CARD.number);
-        await form.getByLabel(/Ablauf|Gültig|Expir/i).fill(CARD.expiry);
-        await form.getByLabel(/CVV|CVC|Prüfnummer|Sicherheits/i).fill(CARD.cvv);
-        const name = form.getByLabel(/Name/i);
-        if (await name.count()) await name.first().fill(CARD.name);
-        await page.getByRole('button', { name: /Bezahlen|Pay/i }).click();
+        await (await cardField(page, 'Cardholder name')).fill(CARD.name);
+        await (await cardField(page, 'Card number')).pressSequentially(CARD.number);
+        await (await cardField(page, 'Expiration date')).pressSequentially(CARD.expiry);
+        await (await cardField(page, 'CVV')).pressSequentially(CARD.cvv);
+        const pay = page.getByRole('button', { name: /^Pay / });
+        await pay.click();
+        await expect(pay).toBeHidden({ timeout: 60000 });
     });
 
     await test.step('Return to Spind and see the locker booked', async () => {
-        const back = page.getByRole('link', { name: /zurück|back|Händler|merchant|Website/i });
-        await back.or(page.getByRole('button', { name: /zurück|back/i })).first().click({ timeout: 60000 });
+        if (!page.url().startsWith('http://localhost')) await page.locator('a[href^="http://localhost"]').first().click();
         await expect(page).toHaveURL(/\/konto$/, { timeout: 30000 });
         await expect(page.getByRole('status')).toHaveText('Bezahlung erfolgreich – das Fach ist gebucht.');
+        // Booked children get no booking offer any more.
+        await expect(page.locator('.pp-compact-availability', { hasText: 'Jonas' })).toHaveCount(0);
     });
 });
