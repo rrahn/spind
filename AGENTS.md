@@ -16,6 +16,12 @@ Security-relevant slices follow `docs/adr/0002-parent-account-security.md`. Use 
 - `just test-db-seed`: keeps that DB running with synthetic verified/unverified guardians for manual login checks.
 - Run a second worktree's stack beside another with `COMPOSE_PROJECT_NAME`, `APP_PORT`, `MAIL_PORT` (see `.env.example`); email lands in Mailpit.
 
+## Migrations before the first production release
+
+Every database is disposable until the first production release: before going live, all migrations are replaced by a fresh `0001_initial` and every database is recreated. Until then, a migration holds only the schema change `makemigrations` generates, with no data handling and no migration tests. Bring development data in line by recreating the database and reseeding, and delete unused models, fields and states outright.
+
+This is a temporary shortcut for development. The first production release ends it: from then on, real guardian data makes every migration matter, so data migrations and migration tests become mandatory. Replace this section as part of that release.
+
 ## Agent skills
 
 ### Issue tracker

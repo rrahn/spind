@@ -81,10 +81,9 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
 
 `Booking.status` holds `confirmed`, `cancelled` and `revoked`. Whether a
 confirmed booking is current or historical is derived from its school year's
-access end; `ended` is not a stored booking state. The existing `pending` state is
-transitional legacy state: it stays until checkout is implemented for #69, when
-payment outcomes move to `PaymentAttempt` and a booking is created only after
-payment is verified. A paid attempt that cannot become its booking stays open
+access end; `ended` is not a stored booking state. The former `pending` state
+was removed with checkout for #69: payment outcomes live on `PaymentAttempt`,
+and a booking is created only after payment is verified. A paid attempt that cannot become its booking stays open
 and is logged as an error; it is not automatically refunded.
 
 Sources: [Hosted Checkout](https://developer.sumup.com/online-payments/checkouts/hosted-checkout/),

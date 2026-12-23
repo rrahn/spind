@@ -66,7 +66,7 @@ def guardian_overview(user):
         .order_by("first_name", "last_name", "id")
     )
     bookings = list(
-        Booking.objects.filter(pupil__guardian=user).exclude(status=Booking.Status.PENDING)
+        Booking.objects.filter(pupil__guardian=user)
         .select_related("pupil", "slot__school_year", "slot__locker__unit__floor")
         .order_by("-slot__school_year__access_starts", "-created_at")
     )

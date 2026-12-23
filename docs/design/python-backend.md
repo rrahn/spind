@@ -274,7 +274,7 @@ The overview shows one school year as current: the released year, otherwise the
 running one. Releasing a new year therefore moves the previous year's bookings to
 the history (display only; codes stay valid until the access term ends, see ADR
 0004), and the booking cards and offers always refer to the same year. Only paid
-(confirmed) bookings are shown; pending rows are hidden until #69 removes them. Guardians book for one school until multi-tenancy:
+(confirmed) bookings are shown. Guardians book for one school until multi-tenancy:
 `GUARDIAN_SCHOOL_SLUG`, or the only school when unset. Password-reset
 screens are not implemented yet; reset emails still point at unimplemented
 frontend paths. Mailpit captures test email in local development and CI only.
@@ -339,7 +339,7 @@ credentials.
   no screen yet, and no legacy MySQL data is imported.
 - Webhooks and refunds. A hold with an open attempt cannot be released; the
   payment is left to SumUp. Bookings are created only by a verified payment check; there is no
-  create-booking endpoint and no client-supplied `paid` flag. New booking rows default to pending.
+  create-booking endpoint and no client-supplied `paid` flag.
 - Code provisioning/rotation/reveal, encrypted credential writes, master-code
   management and connection to the Django RAS simulator.
 - Staff support workflow, WhatsApp delivery, access revocation and retention.
