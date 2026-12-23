@@ -65,6 +65,9 @@ class SumUpPaymentProvider:
             checkout = self.checkouts.get(payment_id)
         except (APIError, ValueError) as error:
             raise unavailable(f"Reading payment {payment_id}", error) from error
+        if checkout.merchant_code != self.merchant_code:
+            logger.error("SumUp checkout %s belongs to merchant %s, not %s.", payment_id, checkout.merchant_code, self.merchant_code)
+            raise ProviderUnavailable(f"SumUp checkout {payment_id} belongs to another merchant.")
         status = STATUSES.get(checkout.status or "")
         amount_cents = minor_units(checkout.amount)
         if status is None or amount_cents is None or not (checkout.id and checkout.checkout_reference and checkout.currency):

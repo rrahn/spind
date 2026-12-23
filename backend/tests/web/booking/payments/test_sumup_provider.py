@@ -152,7 +152,8 @@ class TestPaymentResult:
         answer(200, checkout(status="UNKNOWN")),
         answer(200, checkout(amount=20.005)),
         answer(200, checkout(checkout_reference=None)),
-    ], ids=["unreachable", "not-found", "unknown-status", "fractional-cents", "no-reference"])
+        answer(200, checkout(status="PAID", merchant_code="MOTHER")),
+    ], ids=["unreachable", "not-found", "unknown-status", "fractional-cents", "no-reference", "other-merchant"])
     def test_answer_that_is_no_definite_result_is_unavailable(self, handler: Handler) -> None:
         with pytest.raises(ProviderUnavailable):
             SumUpDouble(handler).provider().payment_result("sumup-ref-1")

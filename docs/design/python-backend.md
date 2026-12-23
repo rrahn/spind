@@ -185,7 +185,7 @@ existing reference is answered by listing checkouts with that reference. Server
 errors, rate limits, rejected credentials, timeouts and a checkout without a hosted
 payment page all count as no definite answer. Reading a checkout maps SumUp's
 `PENDING`, `FAILED`, `PAID` and `EXPIRED` to open, declined, paid and closed; a 404,
-an unknown status or an amount that is not whole cents is no definite answer either,
+an unknown status, an amount that is not whole cents or another merchant is no definite answer either,
 never closed. `SUMUP_API_KEY` and
 `SUMUP_MERCHANT_CODE` configure the account. Without them the server refuses to
 start unless `DJANGO_DEBUG=true`; in development, paying then returns 503 before an
