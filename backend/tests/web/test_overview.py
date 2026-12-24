@@ -144,7 +144,9 @@ class TestBookingHistory:
     ) -> None:
         book(inventory["pupil"], inventory["locker"], inventory["year"])
         book(inventory["pupil"], inventory["locker"], past_year(inventory["school"]), class_label="6A")
-        LockerCodeChangeStatus.objects.create(locker=inventory["locker"], status=code_status, error_message="staff only")
+        LockerCodeChangeStatus.objects.create(
+            locker=inventory["locker"], status=code_status, error_message="staff only", started_at=timezone.now(),
+        )
 
         data = client.get("/api/v1/overview").json()
 
@@ -297,7 +299,7 @@ class TestDashboardSeedRerun:
         retained = LockerUnit.objects.get(floor__school=upcoming.school, number=1)
         stale = LockerUnit.objects.create(floor=retained.floor, number=999)
         stale_locker = Locker.objects.create(unit=stale, compartment=1)
-        code_change = LockerCodeChangeStatus.objects.create(locker=stale_locker, status="ready")
+        code_change = LockerCodeChangeStatus.objects.create(locker=stale_locker, status="ready", started_at=timezone.now())
         slot = LockerSlot.objects.create(locker=stale_locker, school_year=upcoming)
         pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=upcoming.school, first_name="Stale", last_name="Beispiel")
         claim = {"slot": slot, "pupil": pupil, "school_year": upcoming, "class_label": "6A"}

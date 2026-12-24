@@ -206,6 +206,7 @@ class TestCodeAfterPayment:
         assert callbacks == []
         change = LockerCodeChangeStatus.objects.get(locker_id=hold.slot.locker_id)
         assert (change.status, change.error_message) == ("ready", "")
+        assert change.started_at is not None
         assert SimulatedLock.objects.get(lock_ref=simulated_lock).generation == 1
 
     @pytest.mark.parametrize("error", [

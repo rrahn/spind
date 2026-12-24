@@ -100,8 +100,9 @@ too, has one winner.
   system's error text is never stored. The booking stays confirmed. The
   guardian sees that the code could not be issued and reports a problem; only
   staff can re-issue a code from `error`, guardians may regenerate only from
-  `ready`. A code stuck in `pending` (e.g. the process died after commit)
-  is swept separately (#156).
+  `ready`. A code change still `pending` after five minutes (e.g. the process died
+  after commit) is marked `error` by a sweep that never calls the code system;
+  a late answer then writes nothing, since it only updates a `pending` code change.
 - **Assumption: skipped codes are harmless.** RAS locks follow a fixed code
   sequence shared with the RAS service, like TOTP, so an advance that never
   reaches the lock (or an unconfirmed one that did happen) is expected not to

@@ -240,6 +240,11 @@ still open or unanswered. An attempt the provider does not answer for is retried
 the next run. Development Compose runs it every minute in the `payments-reconciler`
 service; production scheduling and alerting are not set up yet (#143).
 
+`locker-web mark_stalled_codes` runs in the same loop. It turns a locker's code change
+that has been `pending` for more than five minutes into `error` for staff, without
+calling the code system, and prints how many it marked. Because the reconciler can
+book payments, it registers the same code systems as the backend.
+
 The provider is SumUp Hosted Checkout, reached through the `sumup` SDK behind the
 `PaymentProvider` port. The reference is SumUp's `checkout_reference`; a 409 for an
 existing reference is answered by listing checkouts with that reference. Server

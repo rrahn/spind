@@ -32,11 +32,12 @@ services:
       retries: 30
       start_period: 30s
 
-  # Books paid and closes ended payments of guardians who never came back from SumUp.
+  # Books paid and closes ended payments of guardians who never came back from SumUp,
+  # then turns lock code changes stuck in pending into errors for staff.
   payments-reconciler:
     build: ../backend
     networks: [data, payments]
-    command: ["sh", "-c", "while true; do uv run --no-sync locker-web reconcile_payments; sleep 60; done"]
+    command: ["sh", "-c", "while true; do uv run --no-sync locker-web reconcile_payments; uv run --no-sync locker-web mark_stalled_codes; sleep 60; done"]
     environment:
       DJANGO_DEBUG: ${DJANGO_DEBUG:-true}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run just env to configure a local Django secret}

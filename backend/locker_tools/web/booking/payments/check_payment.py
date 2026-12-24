@@ -106,7 +106,7 @@ def confirm(attempt: PaymentAttempt, result: PaymentResult) -> CheckedPayment:
     # Only the check that creates the booking gets here, so each booking advances its lock code once.
     LockerCodeChangeStatus.objects.update_or_create(
         locker_id=hold.slot.locker_id,
-        defaults={"status": LockerCodeChangeStatus.Status.PENDING, "error_message": ""},
+        defaults={"status": LockerCodeChangeStatus.Status.PENDING, "error_message": "", "started_at": database_now()},
     )
     transaction.on_commit(partial(provision_code, hold.slot.locker_id), robust=True)
     return CheckedPayment(attempt, PaymentOutcome.BOOKED, booking)

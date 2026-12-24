@@ -1,5 +1,8 @@
 import logging
+from datetime import timedelta
 from uuid import UUID
+
+from django.db.models.functions import Now
 
 from locker_tools.web.apps import code_systems
 
@@ -7,6 +10,9 @@ from .code_system import CodeSystemUnavailable, LockUnknown, OutcomeUnknown
 from .models import Locker, LockerCodeChangeStatus
 
 logger = logging.getLogger(__name__)
+
+# Far beyond any code system's timeout: a code change still pending after this never gets an answer.
+STALLED_AFTER = timedelta(minutes=5)
 
 
 def provision_code(locker_id: UUID) -> None:
@@ -43,3 +49,21 @@ def record(locker_id: UUID, message: str) -> None:
     LockerCodeChangeStatus.objects.filter(locker_id=locker_id, status=LockerCodeChangeStatus.Status.PENDING).update(
         status=LockerCodeChangeStatus.Status.ERROR, error_message=message,
     )
+
+
+def mark_stalled_codes() -> int:
+    """Turn code changes that stayed pending too long into errors for staff and return how many; asks no code system.
+
+    A pending code change whose process died is otherwise stuck, since every advance first claims a code change that
+    is not pending. An answer arriving after this writes nothing, because it only updates a pending code change.
+    """
+    stalled = LockerCodeChangeStatus.objects.filter(
+        status=LockerCodeChangeStatus.Status.PENDING, started_at__lt=Now() - STALLED_AFTER,
+    )
+    count = stalled.update(
+        status=LockerCodeChangeStatus.Status.ERROR,
+        error_message="The code change stalled; it may or may not have reached the code system",
+    )
+    if count:
+        logger.error("Marked %s stalled lock code changes as errors.", count)
+    return count
