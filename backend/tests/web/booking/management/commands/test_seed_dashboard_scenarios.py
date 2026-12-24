@@ -51,7 +51,7 @@ class TestSeedRasTestLocks:
 
     @pytest.mark.usefixtures("ras_configured")
     def test_follows_milas_booking_after_it_moved_to_another_locker(self) -> None:
-        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+        call_command("seed_dashboard_scenarios", "--ras-test-locks", stdout=io.StringIO())
         booking = Booking.objects.filter(pupil__first_name="Mila").latest("school_year__access_starts")
         free = Locker.objects.exclude(lockerslot__school_year=booking.school_year).first()
         assert free is not None

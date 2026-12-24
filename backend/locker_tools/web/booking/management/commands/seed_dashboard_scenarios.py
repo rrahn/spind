@@ -211,6 +211,8 @@ class Command(BaseCommand):
                 simulator.provision_lock(lock_ref)
                 Locker.objects.filter(pk=locker.pk).update(code_system="SimulatorCodeSystem", lock_ref=lock_ref)
         if ras_test_locks:
+            # A rerun after a booking moved would otherwise put a test lock on two lockers.
+            Locker.objects.filter(lock_ref__in=RAS_TEST_LOCKS).update(code_system="", lock_ref="")
             for locker, lock_ref in zip(milas_lockers, RAS_TEST_LOCKS, strict=True):
                 Locker.objects.filter(pk=locker.pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
             self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS)} assigned to Mila's lockers")
