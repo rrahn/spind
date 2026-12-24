@@ -6,7 +6,8 @@ const doors = (unit: number, size: number, states: Partial<Record<number, Compar
     }));
 
 // Every floor starts from the EG placement; per-floor adjustments replace these anchors later.
-const roomAnchors = [[470, 2650], [1415, 2650], [1600, 10300], [2735, 8300], [4435, 8300], [5565, 8300], [7830, 8300]];
+// A room anchor is its door's midpoint on the wall's outer face; 101 opens below the plan's bottom-left block.
+const roomAnchors = [[470, 3156], [1415, 3156], [1600, 9839], [2735, 7843], [4435, 7843], [5565, 7843], [7830, 7843]];
 const roomLabels = [
     ['007', '012', '003', '041', '045', '048', '052'],
     ['103', '114', '101', '141', '145', '148', '152'],

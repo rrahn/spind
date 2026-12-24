@@ -93,9 +93,10 @@ class Command(BaseCommand):
         for floor_, labels in old_rooms:
             for old, new in labels.items():
                 Classroom.objects.filter(floor=floor_, label=old).update(label=new)
-        # Every floor starts from the EG placement: rooms at the plan's door gaps (the third one lies
-        # below the plan's bottom edge, y > 10000) and 13 cabinets. Adjust each floor's anchors separately.
-        room_anchors = [(470, 2650), (1415, 2650), (1600, 10300), (2735, 8300), (4435, 8300), (5565, 8300), (7830, 8300)]
+        # Every floor starts from the EG placement: each room anchor is its door's midpoint on the wall's outer
+        # face (the picker draws the room box away from the corridor), and 13 cabinets. Adjust each floor's
+        # anchors separately.
+        room_anchors = [(470, 3156), (1415, 3156), (1600, 9839), (2735, 7843), (4435, 7843), (5565, 7843), (7830, 7843)]
         floor_rooms = [
             (ground, ["007", "012", "003", "041", "045", "048", "052"]),
             (first, ["103", "114", "101", "141", "145", "148", "152"]),
