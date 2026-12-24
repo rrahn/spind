@@ -171,4 +171,18 @@ test.describe('guardian edits child details', () => {
         await expect(blocked.nth(0)).toHaveAccessibleDescription('Bitte wähle zuerst eine Klasse für Mila Beispiel aus.');
         await expect(blocked.nth(1)).toHaveAccessibleDescription('Bitte wähle zuerst eine Klasse für Jonas Beispiel aus.');
     });
+
+    test('shows no booking card once every child is booked for the released year', async ({ page }) => {
+        const booking = {
+            id: 'b1', pupil_id: 'p1', child_name: 'Mila Beispiel', locker: '1-01', location: 'Erdgeschoss',
+            class_label: '7A', school_year: '2027/28', status: 'confirmed', booked_at: '2027-06-01T10:00:00Z', code_status: 'ready',
+        };
+        await page.route('**/api/v1/overview', route => route.fulfill({
+            json: { ...overview({ ...child, can_book: false }), current_bookings: [booking] },
+        }));
+
+        await page.goto('/konto');
+        await expect(page.getByRole('heading', { level: 2, name: 'Mila Beispiel' })).toBeVisible();
+        await expect(page.locator('.pp-compact-availability')).toHaveCount(0);
+    });
 });

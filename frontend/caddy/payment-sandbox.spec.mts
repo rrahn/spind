@@ -54,7 +54,6 @@ test('guardian pays a reserved locker with a sandbox card and sees it booked', a
     await test.step('Return to Spind and see the locker booked', async () => {
         if (!page.url().startsWith('http://localhost')) await page.locator('a[href^="http://localhost"]').first().click();
         await expect(page).toHaveURL(/\/konto$/, { timeout: 30000 });
-        await expect(page.getByRole('status')).toHaveText('Bezahlung erfolgreich – das Fach ist gebucht.');
         await expect(page.getByRole('heading', { level: 2, name: 'Jonas Beispiel' })).toBeVisible();
         // Booked children get no booking offer any more.
         await expect(page.locator('.pp-compact-availability', { hasText: 'Jonas' })).toHaveCount(0);

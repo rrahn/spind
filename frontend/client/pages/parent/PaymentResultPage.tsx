@@ -2,9 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { checkPayment } from '../../api/lockerMap';
 import { Brand } from '../../components/ParentBrand';
-import { AccountState } from './AccountPage';
 import { LoginState } from './LoginPage';
-import { BOOKED_NOTICE, PaymentResultWatch, PaymentState, watchPaymentResult } from './paymentResult';
+import { PaymentResultWatch, PaymentState, watchPaymentResult } from './paymentResult';
 import './Portal.css';
 import '../../components/locker/LockerPicker.css';
 
@@ -52,7 +51,7 @@ export default function PaymentResultPage() {
     useEffect(() => {
         const watch = watchPaymentResult({
             check: () => checkPayment(attemptId),
-            booked: () => navigate('/konto', { replace: true, state: { notice: BOOKED_NOTICE } satisfies AccountState }),
+            booked: () => navigate('/konto', { replace: true }),
             signIn: () => navigate('/anmelden', { replace: true, state: { from: `/konto/zahlung/${attemptId}` } satisfies LoginState }),
             onChange: setPayment,
             later: (callback, ms) => {

@@ -75,6 +75,7 @@ function Availability({ overview, onEditChild }: { overview: Overview; onEditChi
     </section>;
     const booked = new Set(bookings.filter(booking => booking.school_year === release.school_year).map(booking => booking.pupil_id));
     const needClass = children.filter(child => !child.class_id && !booked.has(child.id));
+    if (children.length && children.every(child => booked.has(child.id))) return null;
     if (!bookable.length && !needClass.length) return <section className="pp-compact-availability">
         <h2>Schließfach buchen · Schuljahr {release.school_year}</h2>
         <p>{children.length ? `Für das Schuljahr ${release.school_year} ist kein weiteres Kind buchbar.` : 'Registriere zuerst ein Kind in der Kinderverwaltung.'}</p>

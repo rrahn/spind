@@ -1,13 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Overview } from '../client/api/portal.ts';
 
 test.use({ baseURL: `http://127.0.0.1:${process.env.APP_PORT ?? '3100'}` });
 
 const CHECKOUT_URL = 'https://checkout.sumup.com/pay/a1';
 
-async function serveOverview(page: Page) {
+async function serveOverview(page: Page, bookings: Overview['current_bookings'] = []) {
     await page.route('**/api/v1/overview', route => route.fulfill({ json: {
         guardian: { first_name: 'Ada', last_name: 'Beispiel', email: 'ada@example.invalid' },
-        children: [], current_bookings: [], past_bookings: [], release: { open: true, school_year: '2027/28' },
+        children: [], current_bookings: bookings, past_bookings: [], release: { open: true, school_year: '2027/28' },
     } }));
 }
 
@@ -19,7 +20,11 @@ async function answerChecks(page: Page, status: 'failed' | 'closed') {
 
 test.describe('guardian returns from the payment page', () => {
     test('waits for a pending payment and then shows the booked locker on the overview', async ({ page }) => {
-        await serveOverview(page);
+        await serveOverview(page, [{
+            id: 'b1', pupil_id: 'p1', child_name: 'Mila Beispiel', locker: '101-03', location: 'Erdgeschoss',
+            class_label: '7A', school_year: '2027/28', status: 'confirmed', booked_at: '2027-06-01T10:00:00Z',
+            code_status: 'ready',
+        }]);
         let booked = false;
         await page.route('**/api/v1/payment-attempts/a1/check', route => route.fulfill({ json: {
             id: 'a1', status: booked ? 'booked' : 'pending', checkout_url: CHECKOUT_URL, booking_id: booked ? 'b1' : null,
@@ -31,7 +36,8 @@ test.describe('guardian returns from the payment page', () => {
 
         // No click: the page checks again by itself.
         await expect(page).toHaveURL(/\/konto$/, { timeout: 10000 });
-        await expect(page.getByRole('status')).toHaveText('Bezahlung erfolgreich – das Fach ist gebucht.');
+        await expect(page.getByRole('heading', { level: 2, name: 'Mila Beispiel' })).toBeVisible();
+        await expect(page.getByText('Bezahlung erfolgreich – das Fach ist gebucht.')).toHaveCount(0);
     });
 
     test('offers the same checkout again after a declined payment', async ({ page }) => {
