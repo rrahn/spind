@@ -48,6 +48,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-locker}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       LOCKER_FRONTEND_URL: http://localhost:${APP_PORT:-3000}
+      # A payment it books advances the lock code, so it needs the same code systems as the backend.
+      CODE_SIMULATOR_ENABLED: ${CODE_SIMULATOR_ENABLED:-false}
+      RAS_API_KEY: ${RAS_API_KEY:-}
+      RAS_BASE_URL: ${RAS_BASE_URL:-}
     depends_on:
       backend:
         condition: service_healthy
@@ -115,7 +119,7 @@ networks:
     internal: true
   data:
     internal: true
-  # Outbound only, for the backend to reach SumUp and RAS, and for the payments reconciler to reach SumUp.
+  # Outbound only, for the backend to reach SumUp and RAS, and for the payments reconciler to reach SumUp and RAS.
   payments:
   # Docker needs a non-internal network to publish Mailpit's loopback inbox.
   inbox:
