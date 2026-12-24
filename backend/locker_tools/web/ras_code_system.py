@@ -47,7 +47,8 @@ class RasCodeSystem:
             raise _unavailable(f"Advancing lock {lock_id}", error) from error
         except httpx.HTTPError as error:
             raise _outcome_unknown(lock_id, error) from error
-        if response.is_server_error:
+        # Only a client error proves RAS refused the advance; a redirect or server error may follow a done one.
+        if not response.is_success and not response.is_client_error:
             raise _outcome_unknown(lock_id, f"status {response.status_code}")
         _reject_failure(response, lock_id, "Advancing")
         match _json(response):
