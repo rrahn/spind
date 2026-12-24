@@ -14,7 +14,7 @@ Security-relevant slices follow `docs/adr/0002-parent-account-security.md`. Use 
 - Python code is type-checked with mypy (django-stubs plugin). Annotate every parameter and return type in new or changed Python code; `just typecheck` runs mypy and `tsc`.
 - `just test-db [pytest args]`: backend web tests on a throwaway PostgreSQL; needs only Docker and uv. Use real PostgreSQL for anything touching storage or concurrency.
 - `just test-db-seed`: keeps that DB running with synthetic verified/unverified guardians for manual login checks.
-- Run a second worktree's stack beside another with `COMPOSE_PROJECT_NAME`, `APP_PORT`, `MAIL_PORT` (see `.env.example`); email lands in Mailpit.
+- A git worktree shares the main checkout's `.env` through a symlink, which `just env` (and so `just up`) creates; never give a worktree its own `.env`, since a second `DJANGO_SECRET_KEY` makes the shared database's simulated lock codes unreadable. To run a worktree's stack beside another, export `COMPOSE_PROJECT_NAME`, `APP_PORT` and `MAIL_PORT` in the shell; email lands in Mailpit.
 
 ## Migrations before the first production release
 
