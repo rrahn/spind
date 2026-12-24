@@ -61,6 +61,7 @@ class TestSeedRasTestLocks:
         call_command("seed_dashboard_scenarios", "--ras-test-locks", stdout=io.StringIO())
 
         assert self.ras_lockers() == {"394166": {"Mila"}, "394167": {"Mila"}, "394168": {"Mila"}}
+        assert not Locker.objects.filter(code_system="").exists()
 
 
 class TestSeedSimulatedLocks:
