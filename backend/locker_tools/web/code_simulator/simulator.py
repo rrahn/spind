@@ -1,5 +1,7 @@
+import binascii
 import secrets
 
+from cryptography.exceptions import InvalidTag
 from django.db import OperationalError, transaction
 from django.db.models import QuerySet
 
@@ -26,14 +28,14 @@ class SimulatorCodeSystem:
             lock = self._get_lock(SimulatedLock.objects.all(), lock_ref)
         except OperationalError as error:
             raise CodeSystemUnavailable from error
-        return AccessCode(decrypt(lock.encrypted_code, self._key, lock_ref))
+        return AccessCode(self._read(lock))
 
     def new_code(self, lock_ref: str) -> AccessCode:
         saved = False
         try:
             with transaction.atomic():
                 lock = self._get_lock(SimulatedLock.objects.select_for_update(), lock_ref)
-                previous = decrypt(lock.encrypted_code, self._key, lock_ref)
+                previous = self._read(lock)
                 while (replacement := self._generate()) == previous:
                     pass
                 lock.encrypted_code = encrypt(replacement, self._key, lock_ref)
@@ -44,6 +46,12 @@ class SimulatorCodeSystem:
         except OperationalError as error:
             if saved:
                 raise OutcomeUnknown from error
+            raise CodeSystemUnavailable from error
+
+    def _read(self, lock: SimulatedLock) -> str:
+        try:
+            return decrypt(lock.encrypted_code, self._key, lock.lock_ref)
+        except (binascii.Error, InvalidTag, UnicodeDecodeError) as error:
             raise CodeSystemUnavailable from error
 
     @staticmethod
