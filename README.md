@@ -35,7 +35,21 @@ The parent-workspace `justfile` delegates to this project's tracked task runner.
 
 The Django backend includes an opt-in
 [in-process development simulator](docs/design/python-backend.md#locker-code-systems).
-It generates synthetic codes only and has no HTTP endpoint. Setting `RAS_API_KEY`
+It generates synthetic codes only and has no HTTP endpoint.
+
+If startup reports `Unavailable code systems assigned to lockers: SimulatorCodeSystem.`,
+the saved database contains simulator-backed lockers but the simulator is disabled.
+For a local database that should keep using those simulated lockers, restart with:
+
+```sh
+CODE_SIMULATOR_ENABLED=true just up
+```
+
+This keeps the existing database volume. To enable the simulator for future local
+starts, set `CODE_SIMULATOR_ENABLED=true` in the project's `.env`. The simulator
+requires `DJANGO_DEBUG=true` (the development default).
+
+Setting `RAS_API_KEY`
 makes the [RASLock adapter](docs/design/python-backend.md#locker-code-systems)
 available to lockers assigned to `RasCodeSystem`.
 
