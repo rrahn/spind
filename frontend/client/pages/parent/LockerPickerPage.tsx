@@ -127,11 +127,39 @@ export default function LockerPickerPage() {
     const map = result?.kind === 'ok' ? result.map : undefined;
     const classroom = map?.rooms.find(room => room.id === map.classroom_id);
 
+    const focusRoom = useCallback((m: LockerMap, room: MapRoom) => {
+        setFloorId(room.floor_id);
+        setRoomId(room.id);
+        setNotice(undefined);
+        if (m.hold) return;
+
+        const suggestion = room.suggestion;
+        const nearby = suggestion && locate(m, suggestion.locker_id);
+        if (!suggestion || !nearby || nearby.compartment.status !== 'free') {
+            setSelectedId(undefined);
+            setNotice({ tone: 'error', text: 'Auf keinem Stockwerk ist derzeit ein Fach verfügbar.' });
+            return;
+        }
+
+        setSelectedId(nearby.compartment.id);
+        setFloorId(nearby.unit.floor_id);
+        if (suggestion.crossed_floor) {
+            setRoomId(undefined);
+            const target = m.floors.find(candidate => candidate.id === nearby.unit.floor_id);
+            setNotice({
+                tone: 'info',
+                text: `Auf ${floorShortName(target?.level ?? 0)} ist das nächste freie Fach vorausgewählt, da auf diesem Stockwerk keines mehr verfügbar ist.`,
+            });
+        } else {
+            setNotice({ tone: 'info', text: `Das nächstgelegene freie Fach ${nearby.label} ist vorausgewählt. Es wird erst reserviert, wenn du auf „Schließfach reservieren“ tippst.` });
+        }
+    }, []);
+
     useEffect(() => {
         if (!map || floorId) return;
-        setFloorId(classroom?.floor_id ?? map.floors[0]?.id);
-        setRoomId(classroom?.id);
-    }, [map, floorId, classroom]);
+        if (classroom) focusRoom(map, classroom);
+        else setFloorId(map.floors[0]?.id);
+    }, [map, floorId, classroom, focusRoom]);
 
     const freeByFloor = useMemo(() => {
         const counts: Record<string, number> = {};
@@ -170,38 +198,9 @@ export default function LockerPickerPage() {
         });
     }
 
-    function focusRoom(room: LockerMap['rooms'][number]) {
-        setFloorId(room.floor_id);
-        setRoomId(room.id);
-        setNotice(undefined);
-        if (m.hold) return;
-
-        const suggestion = room.suggestion;
-        const nearby = suggestion && locate(m, suggestion.locker_id);
-        if (!suggestion || !nearby) {
-            setSelectedId(undefined);
-            setNotice({ tone: 'error', text: 'Auf keinem Stockwerk ist derzeit ein Fach verfügbar.' });
-            return;
-        }
-
-        setSelectedId(nearby.compartment.id);
-        setFloorId(nearby.unit.floor_id);
-        if (suggestion.crossed_floor) {
-            setRoomId(undefined);
-            const target = m.floors.find(candidate => candidate.id === nearby.unit.floor_id);
-            setNotice({
-                tone: 'info',
-                text: `Auf ${floorShortName(target?.level ?? 0)} ist das nächste freie Fach vorausgewählt, da auf diesem Stockwerk keines mehr verfügbar ist.`,
-            });
-        } else {
-            const label = compartmentLabel(nearby.unit.number, nearby.compartment.compartment);
-            setNotice({ tone: 'info', text: `Das nächstgelegene freie Fach ${label} ist vorausgewählt. Es wird erst reserviert, wenn du auf „Schließfach reservieren“ tippst.` });
-        }
-    }
-
     function chooseRoom(id: string) {
         const room = m.rooms.find(r => r.id === id && r.floor_id === floor?.id);
-        if (room) focusRoom(room);
+        if (room) focusRoom(m, room);
     }
 
     function showUnit(number: number) {
@@ -306,7 +305,7 @@ export default function LockerPickerPage() {
             <p className="pp-eyebrow">SCHLIESSFACH BUCHEN · SCHULJAHR {m.school_year.label}</p>
             <h1>Ein Fach für {m.pupil.first_name}</h1>
             <p>{classroom
-                ? <>Wir starten im Stockwerk von Klassenraum <strong>{classroom.label}</strong> (Klasse {m.pupil.class_label}). Du kannst jedes Stockwerk ansehen.</>
+                ? <>Dein Klassenraum ist <strong>{classroom.label}</strong> (Klasse {m.pupil.class_label}). Du kannst jedes Stockwerk ansehen.</>
                 : <>Wähle ein Stockwerk und ein freies Fach.</>}</p>
         </div>
         {notice && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`pp-notice${notice.tone === 'error' ? ' pp-notice-error' : ''} lp-notice`}>
@@ -327,7 +326,7 @@ export default function LockerPickerPage() {
                                 </option>)}
                             </select>
                         </label>
-                        {classroom && roomId !== classroom.id && <button type="button" className="pp-text" onClick={() => focusRoom(classroom)}>Zum Klassenraum</button>}
+                        {classroom && roomId !== classroom.id && <button type="button" className="pp-text" onClick={() => focusRoom(m, classroom)}>Zum Klassenraum</button>}
                     </div>
                     {floor && <FloorPlan key={floor.id} plan={floor.plan} title={floor.label} rooms={roomsOnFloor}
                         classroomId={classroom?.floor_id === floor.id ? classroom.id : undefined}

@@ -30,7 +30,7 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('heading', { name: 'Schrank 001', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Schrank 010', exact: true })).toBeVisible();
         await expect(page.locator('.lp-unit-marker')).toHaveCount(10);
-        await expect(page.getByRole('button', { name: 'Schrank 001, 9 von 12 Fächern frei' })).toHaveText('9');
+        await expect(page.getByRole('button', { name: 'Schrank 001, 9 von 12 Fächern frei, enthält dein gewähltes Fach' })).toHaveText('9');
         const full = page.getByRole('button', { name: 'Schrank 010, 0 von 12 Fächern frei' });
         await expect(full).toHaveText('0');
         await expect(full).toHaveCSS('text-decoration-line', 'line-through');
@@ -91,6 +91,8 @@ test.describe('guardian picks a locker', () => {
         await page.goto('/konto/schliessfach/p1');
         await page.setViewportSize({ width: 390, height: 800 });
         const classroom = page.getByRole('button', { name: 'Raum 007, Klassenraum 6A, ausgewählt' });
+        await page.getByRole('button', { name: 'Fach 001-03, ausgewählt' }).click();
+        await expect(page.getByRole('button', { name: 'Schließfach reservieren' })).toBeDisabled();
         await classroom.scrollIntoViewIfNeeded();
         const before = await page.evaluate(() => window.scrollY);
 
@@ -130,34 +132,40 @@ test.describe('guardian picks a locker', () => {
         const map = withSuggestion(withoutFreeLockers(demoLockerMap(), 'f0'), 'r007', 'u101', 'l101-7', true);
         await serveMap(page, () => map);
         await page.goto('/konto/schliessfach/p1');
-        await page.getByRole('button', { name: 'Raum 007, Klassenraum 6A, ausgewählt' }).click();
 
         await expect(page.getByRole('button', { name: /^1\. OG/ })).toHaveAttribute('aria-pressed', 'true');
         await expect(page.getByRole('button', { name: 'Fach 101-07, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('button', { name: 'Schließfach reservieren' })).toBeEnabled();
         await expect(page.getByRole('status')).toContainText('Auf 1. OG ist das nächste freie Fach vorausgewählt');
     });
 
     test('only reserves after the explicit reserve action and then offers payment', async ({ page }) => {
         let map = demoLockerMap();
         const holds: unknown[] = [];
+        await page.route('**/api/v1/overview', route => route.fulfill({ json: {
+            guardian: { first_name: 'Ada', last_name: 'Beispiel', email: 'ada@example.invalid' },
+            children: [{
+                id: 'p1', first_name: 'Jonas', last_name: 'Beispiel', class_id: 'c1',
+                class_label: '6A', classroom: '007', can_book: true,
+            }],
+            current_bookings: [], past_bookings: [], release: { open: true, school_year: '2027/28' },
+        } }));
         await serveMap(page, () => map);
         await page.route('**/api/v1/holds', async route => {
             holds.push(route.request().postDataJSON());
             const expires = new Date(Date.now() + 30 * 60000).toISOString();
-            map = withHold(map, 'l101-7', expires);
-            await route.fulfill({ json: { id: 'h1', locker_id: 'l101-7', expires_at: expires } });
+            map = withHold(map, 'l1-3', expires);
+            await route.fulfill({ json: { id: 'h1', locker_id: 'l1-3', expires_at: expires } });
         });
-        await page.goto('/konto/schliessfach/p1');
+        await page.goto('/konto');
 
-        await page.getByRole('button', { name: /^1\. OG/ }).click();
-        await page.getByRole('button', { name: 'Fach 101-07, frei' }).click();
-        await expect(page.getByRole('button', { name: 'Fach 101-07, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: 'Schließfach buchen' }).click();
+        await expect(page.getByRole('button', { name: 'Fach 001-03, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
         expect(holds).toEqual([]);
 
         await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
-        await expect.poll(() => holds).toEqual([{ pupil_id: 'p1', locker_id: 'l101-7' }]);
+        await expect.poll(() => holds).toEqual([{ pupil_id: 'p1', locker_id: 'l1-3' }]);
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Fach 101-10, frei' })).toBeDisabled();
     });
 
     test('reviews an active reservation and returns to the picker without losing it', async ({ page }) => {
@@ -189,6 +197,7 @@ test.describe('guardian picks a locker', () => {
         await expect(page).toHaveURL('/konto/schliessfach/p1');
         await expect(page.getByRole('button', { name: 'Reservierung aufheben' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+        await expect(page.getByRole('button', { name: /^Fach .* ausgewählt$/ })).toHaveCount(0);
     });
 
     test('starts the checkout from the summary and follows the link to the hosted checkout', async ({ page }) => {
