@@ -1,7 +1,6 @@
 import type { PaymentCheckResult } from '../../api/lockerMap';
 
 export const PENDING_RECHECK_MS = 3000;
-export const BOOKED_NOTICE = 'Bezahlung erfolgreich – das Fach ist gebucht.';
 
 export type PaymentView = 'checking' | 'pending' | 'failed' | 'closed' | 'provider-unavailable' | 'not-found' | 'error';
 export type PaymentState = { view: PaymentView; busy: boolean; checkoutUrl?: string };
