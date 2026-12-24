@@ -38,6 +38,56 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByText('nicht verfügbar', { exact: true }).first()).toBeVisible();
     });
 
+    test('shares the room selector row when there is space and keeps both legends right-aligned', async ({ page }) => {
+        await serveMap(page, demoLockerMap);
+        await page.goto('/konto/schliessfach/p1');
+
+        for (const { width, floor, sharesRow } of [
+            { width: 390, floor: /^EG/, sharesRow: false },
+            { width: 1280, floor: /^EG/, sharesRow: true },
+            { width: 1280, floor: /^3\. OG/, sharesRow: true },
+        ]) {
+            await page.setViewportSize({ width, height: 800 });
+            await page.getByRole('button', { name: floor }).click();
+            await expect(page.locator('.lp-plan-artwork')).toBeVisible();
+
+            for (const [legend, content, first] of [
+                ['.lp-plan-legend', '.lp-plan-scroll', '.lp-plan'],
+                ['.lp-legend', '.lp-faces-column', '.lp-face-card'],
+            ]) {
+                const lastItem = await page.locator(`${legend} li`).last().boundingBox();
+                const contentBounds = await page.locator(content).boundingBox();
+                const firstItem = await page.locator(first).first().boundingBox();
+                if (!lastItem || !contentBounds || !firstItem) throw new Error(`Missing layout for ${legend}`);
+
+                expect(lastItem.y + lastItem.height).toBeLessThanOrEqual(firstItem.y);
+                expect(lastItem.x + lastItem.width).toBeCloseTo(contentBounds.x + contentBounds.width, 0);
+            }
+
+            const room = await page.getByRole('combobox', { name: 'Raum' }).boundingBox();
+            const mapLegend = await page.locator('.lp-plan-legend').boundingBox();
+            if (!room || !mapLegend) throw new Error('Missing map toolbar layout');
+
+            if (sharesRow) {
+                expect(mapLegend.x).toBeGreaterThanOrEqual(room.x + room.width);
+                expect(mapLegend.y + mapLegend.height / 2).toBeCloseTo(room.y + room.height / 2, 0);
+            } else {
+                expect(mapLegend.y).toBeGreaterThanOrEqual(room.y + room.height);
+            }
+        }
+    });
+
+    test('keeps the room selector and lockers available without a working floor plan', async ({ page }) => {
+        await serveMap(page, demoLockerMap);
+        await page.route('**/assets/plans/hwg-floor-plan-eg.png', route => route.abort());
+        await page.goto('/konto/schliessfach/p1');
+
+        await expect(page.getByText(/gibt es noch keinen Lageplan/)).toBeVisible();
+        await expect(page.locator('.lp-plan-legend')).toBeHidden();
+        await expect(page.getByRole('combobox', { name: 'Raum' })).toBeEnabled();
+        await expect(page.getByRole('heading', { name: 'Schrank 001', exact: true })).toBeVisible();
+    });
+
     test('keeps map markers distinct in a narrow viewport', async ({ page }) => {
         await serveMap(page, demoLockerMap);
         await page.goto('/konto/schliessfach/p1');
@@ -166,6 +216,27 @@ test.describe('guardian picks a locker', () => {
         await page.getByRole('button', { name: 'Schließfach reservieren' }).click();
         await expect.poll(() => holds).toEqual([{ pupil_id: 'p1', locker_id: 'l1-3' }]);
         await expect(page.getByRole('button', { name: 'Weiter zur Bezahlung' })).toBeVisible();
+
+        const hint = page.getByText(/^Solange Fach 001-03 reserviert ist/);
+        const lockers = page.getByRole('region', { name: 'Schließfächer' });
+        const legend = lockers.locator('.lp-legend');
+        await expect(hint).toBeVisible();
+
+        for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 800 });
+            const hintBounds = await hint.boundingBox();
+            const legendBounds = await legend.boundingBox();
+            const lockerBounds = await lockers.boundingBox();
+            if (!hintBounds || !legendBounds || !lockerBounds) throw new Error('Missing locker toolbar layout');
+
+            expect(legendBounds.x + legendBounds.width).toBeCloseTo(lockerBounds.x + lockerBounds.width, 0);
+            if (width === 1280) {
+                expect(hintBounds.x + hintBounds.width).toBeLessThanOrEqual(legendBounds.x);
+                expect(hintBounds.y + hintBounds.height / 2).toBeCloseTo(legendBounds.y + legendBounds.height / 2, 0);
+            } else {
+                expect(hintBounds.y + hintBounds.height).toBeLessThanOrEqual(legendBounds.y);
+            }
+        }
     });
 
     test('reviews an active reservation and returns to the picker without losing it', async ({ page }) => {

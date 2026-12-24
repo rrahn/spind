@@ -63,12 +63,6 @@ export default function FloorPlan({ plan, title, rooms, units, classroomId, clas
                     </div>
                 </div>
             </div>
-            <ul className="lp-plan-legend">
-                {classroomId && <li><span className="lp-swatch lp-swatch-classroom" />Klassenraum {classLabel}</li>}
-                <li><span className="lp-swatch lp-swatch-free">5</span>Schrank, Zahl = freie Fächer</li>
-                <li><span className="lp-swatch lp-swatch-chosen">5</span>Schrank mit deinem Fach</li>
-                <li><span className="lp-swatch lp-swatch-full">0</span>kein Fach frei</li>
-            </ul>
         </>}
         {missing && <div className="lp-plan lp-plan-missing"><p>Für {title} gibt es noch keinen Lageplan. Die Schließfächer findest du unten.</p></div>}
     </div>;
