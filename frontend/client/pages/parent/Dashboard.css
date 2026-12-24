@@ -21,14 +21,21 @@
 @media (max-width: 700px) { .pp-account-name { display: none; } .pp-account-menu summary { padding-right: 10px; } }
 
 /* Current booking card: locker beside details at every width, no prototype action column. */
-.pp-dash-booking { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid #dce3d7; border-radius: 16px; background: #fffefa; }
-.pp-dash-booking .pp-small-locker { width: 100%; aspect-ratio: 2 / 3; align-self: start; padding: 10px 4px; border-width: 4px; }
-.pp-dash-booking .pp-small-locker strong { font-size: 17px; transform: translateY(15px); }
-.pp-dash-booking .pp-locker-handle { right: 5px; }
+.pp-dash-booking { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 18px; align-items: start; padding: 18px; border: 1px solid #dce3d7; border-radius: 16px; background: #fffefa; }
+.pp-dash-booking .pp-small-locker { width: 100%; aspect-ratio: 2 / 3; align-self: start; padding: 12px 4px; border-width: 4px; }
+.pp-dash-booking .pp-small-locker strong { font-size: 17px; }
+.pp-dash-booking .pp-small-locker { display: grid; grid-template-rows: auto 1fr auto 1fr auto; justify-items: center; }
+.pp-dash-booking .pp-locker-center { display: contents; }
+.pp-dash-booking .pp-locker-center > :not(strong) { grid-row: 3; transform: translateY(6px); }
+.pp-dash-booking .pp-locker-center strong { grid-row: 5; line-height: 1; }
+.pp-dash-booking .pp-small-locker button { width: min-content; padding: 4px 6px; line-height: 1.25; }
+.pp-locker-code-status { font-size: 10px; font-weight: 650; line-height: 1.25; text-align: center; color: #276d68; }
+.pp-root .pp-locker-code-help { margin-top: 12px; font-size: 13px; color: #9a5300; }
+.pp-dialog .pp-access-code { margin: 18px 0 0; color: var(--pp-navy); font-size: 44px; font-weight: 750; letter-spacing: 10px; font-variant-numeric: tabular-nums; text-align: center; }
 .pp-dash-booking-info { min-width: 0; }
 .pp-dash-booking-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .pp-dash-booking-head .pp-booking-child-name { font-size: 20px; margin: 0; }
 .pp-dash-booking-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 18px; margin: 12px 0 0; }
 .pp-dash-booking-meta dt { color: var(--pp-muted); font-size: 11px; margin-bottom: 3px; }
 .pp-dash-booking-meta dd { margin: 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
-@media (max-width: 400px) { .pp-dash-booking { grid-template-columns: 60px minmax(0, 1fr); gap: 12px; padding: 12px; } .pp-dash-booking .pp-small-locker strong { font-size: 14px; } }
+@media (max-width: 400px) { .pp-dash-booking { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding: 12px; } .pp-dash-booking .pp-small-locker strong { font-size: 14px; } .pp-dash-booking .pp-locker-center > :not(strong) { transform: none; } .pp-dash-booking .pp-small-locker button, .pp-locker-code-status { padding: 3px 4px; font-size: 9px; } }

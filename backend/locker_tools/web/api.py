@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from django.db import IntegrityError, connection, transaction
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import ModelSchema, NinjaAPI, Schema
@@ -13,6 +13,7 @@ from ninja.security import django_auth
 from pydantic import Field, StringConstraints
 
 from .apps import code_systems
+from .booking.access_code import AccessCodeNotReady, AccessCodeUnavailable, reveal_access_code
 from .booking.class_systems import class_system
 from .booking.locker_map import locker_map
 from .booking.models import (
@@ -27,6 +28,7 @@ from .booking.models import (
     School,
     SchoolYear,
     SupportTicket,
+    User,
 )
 from .booking.models.payment_attempt import open_attempts
 from .booking.overview import (
@@ -609,6 +611,24 @@ def bookings(request):
     return Booking.objects.filter(pupil__guardian=request.user).select_related("slot").order_by("-created_at")
 
 
+class AccessCodeOut(Schema):
+    code: str
+
+
+@api.post("/bookings/{booking_id}/access-code/reveal", response=AccessCodeOut)
+def reveal_booking_access_code(request: HttpRequest, response: HttpResponse, booking_id: UUID) -> dict[str, str]:
+    verified_guardian(request)
+    if not isinstance(request.user, User):
+        raise HttpError(401, "Sign in to see the code.")
+    response["Cache-Control"] = "no-store"
+    try:
+        return {"code": reveal_access_code(request.user, booking_id)}
+    except AccessCodeNotReady:
+        raise HttpError(409, "The code for this booking is not available.") from None
+    except AccessCodeUnavailable:
+        raise HttpError(503, "The code cannot be retrieved right now. Please try again later.") from None
+
+
 class GuardianOut(Schema):
     first_name: str
     last_name: str
@@ -633,6 +653,7 @@ class OverviewBookingOut(IdOut):
     school_year: str
     status: str
     booked_at: datetime
+    code_status: str | None
 
 
 class ReleaseOut(Schema):

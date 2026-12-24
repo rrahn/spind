@@ -27,11 +27,11 @@ anonymise or remove records in the appropriate order.
 | LockerUnit | Floor, cabinet number, normalized floor-plan anchor and dimensions | Floor + cabinet number |
 | Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference | Unit + compartment; non-empty lock reference |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
+| LockerCodeChangeStatus | Locker, how its latest code change went (`pending`, `ready`, `error`) and a staff-only error message; never the code | Locker |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
 | Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
 | PaymentAttempt | Hold, provider, provider checkout id and URL, amount/currency and payment outcome | Non-null provider reference; one open (`created`, `pending`, `unknown`) attempt per hold |
-| AccessCredential | Booking, fulfillment state, encrypted-code storage and version | Booking |
 | SupportTicket | Booking, opening user, message and support state | None |
 
 ```mermaid
@@ -46,6 +46,7 @@ erDiagram
     Classroom ||--o{ ClassGroup : houses
     Pupil }o--o| ClassGroup : current_class
     Locker ||--o{ LockerSlot : allocates
+    Locker ||--o| LockerCodeChangeStatus : tracks
     SchoolYear ||--o{ LockerSlot : applies
     Pupil ||--o{ Hold : requests
     SchoolYear ||--o{ Hold : applies
@@ -55,7 +56,6 @@ erDiagram
     Pupil ||--o{ Booking : uses
     SchoolYear ||--o{ Booking : applies
     LockerSlot ||--o{ Booking : grants
-    Booking ||--o| AccessCredential : provisions
     Booking ||--o{ SupportTicket : reports
     User ||--o{ SupportTicket : opens
 ```
@@ -139,6 +139,7 @@ development edge; Django's port is not published to the host.
 | Verified guardian | `POST /api/v1/holds/{id}/checkout` with an empty object: start or resume the payment of an own active hold; returns the attempt `id`, `status`, `checkout_url` and the hold's `expires_at` ([checkout](#checkout)) |
 | Verified guardian | `POST /api/v1/payment-attempts/{id}/check`: ask the provider about an own payment attempt and apply a definite outcome; returns the attempt `id`, `status` (`booked`, `pending`, `failed` or `closed`), `checkout_url` and `booking_id` ([checkout](#checkout)) |
 | Verified guardian | `GET /api/v1/overview`: own children, current and past bookings, and the booking release of the guardian school |
+| Verified guardian | `POST /api/v1/bookings/{id}/access-code/reveal`: the code that currently opens the locker of an own current, confirmed booking whose code change is `ready`; read from the code system on demand, sent with `Cache-Control: no-store` and never stored. 404 for another guardian's booking, 409 while the code is not ready, 503 when the code system cannot answer |
 | Verified guardian | `GET /api/v1/pupils/{id}/locker-map`: floors with plan paths, rooms and normalized `x`/`y` map anchors, the pupil's classroom, and every compartment of the released year with status `free`, `taken`, `out_of_service` or `held_by_pupil`, plus the pupil's active hold with `payment_pending` while it has an open payment attempt; never who holds or booked a locker. Anchors use the 0–10,000 range per axis, with zero meaning unannotated. 409 while booking is closed, the class is not in the released year, or the pupil already has a booking ([locker picker](locker-picker.md)) |
 
 Exact payloads and response schemas are in OpenAPI. Staff creates return the new
@@ -239,6 +240,11 @@ guardians who never come back from SumUp, and prints how many were booked, close
 still open or unanswered. An attempt the provider does not answer for is retried on
 the next run. Development Compose runs it every minute in the `payments-reconciler`
 service; production scheduling and alerting are not set up yet (#143).
+
+`locker-web mark_stalled_codes` runs in the same loop. It turns a locker's code change
+that has been `pending` for more than five minutes into `error` for staff, without
+calling the code system, and prints how many it marked. Because the reconciler can
+book payments, it registers the same code systems as the backend.
 
 The provider is SumUp Hosted Checkout, reached through the `sumup` SDK behind the
 `PaymentProvider` port. The reference is SumUp's `checkout_reference`; a 409 for an
@@ -400,7 +406,6 @@ credentials.
 - Production hosting/DSGVO approval, AVV, TLS/proxy settings, SMTP delivery,
   least-privilege runtime database roles, encrypted disks/backups and restore
   testing. Names/email are **not field-encrypted** by this implementation.
-  `encrypted_code` is only a future storage field, not an encryption service.
 
 [Development Compose](../../frontend/docker-compose.dev.yml) runs Django's
 development server with debug enabled and a PostgreSQL initialisation user;

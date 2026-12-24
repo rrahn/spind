@@ -6,7 +6,6 @@ from django.apps import apps
 from locker_tools.web.booking import models
 
 PUBLIC_MODELS = {
-    "AccessCredential": "access_credential",
     "Booking": "booking",
     "ClassGroup": "class_group",
     "Classroom": "classroom",
@@ -14,6 +13,7 @@ PUBLIC_MODELS = {
     "Hold": "hold",
     "IdentifiedModel": "identified_model",
     "Locker": "locker",
+    "LockerCodeChangeStatus": "locker_code_change_status",
     "LockerSlot": "locker_slot",
     "LockerUnit": "locker_unit",
     "PaymentAttempt": "payment_attempt",

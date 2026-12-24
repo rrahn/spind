@@ -79,6 +79,37 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
 - **Cancellation refund rule is open**: full before the school year starts,
   pro rata or none. This is a business decision for #73.
 
+## A paid booking advances its lock code once
+
+Creating the confirmed booking is the only trigger for a fresh code. The
+transaction that creates the booking also sets the booked locker's
+`LockerCodeChangeStatus` to `pending`, and after it commits the backend asks the locker's code system
+for a new code once. Because booking creation is single-winner (the row locks
+above), a guardian's check and a concurrent reconciliation cannot both advance
+the lock. Every later advance (staff re-issue #157, guardian regeneration) must
+first claim the locker's code change status with a conditional update so it,
+too, has one winner.
+
+- **Spind stores no code.** `LockerCodeChangeStatus`, one row per locker,
+  holds only how the latest code change went (`pending`, `ready` or `error`)
+  and, for staff, an error message. The guardian reads the current
+  code from the code system when needed.
+- **Every failure is handled by staff.** An unmapped locker, an unregistered
+  code system, an unknown lock, an unreachable system, an unconfirmed outcome
+  or any unexpected error sets `error` with Spind's own message; the code
+  system's error text is never stored. The booking stays confirmed. The
+  guardian sees that the code could not be issued and reports a problem; only
+  staff can re-issue a code from `error`, guardians may regenerate only from
+  `ready`. A code change still `pending` after five minutes (e.g. the process died
+  after commit) is marked `error` by a sweep that never calls the code system;
+  a late answer then writes nothing, since it only updates a `pending` code change.
+- **Assumption: skipped codes are harmless.** RAS locks follow a fixed code
+  sequence shared with the RAS service, like TOTP, so an advance that never
+  reaches the lock (or an unconfirmed one that did happen) is expected not to
+  break it. The RAS documentation says the lock recognises the next code issued
+  to it but does not state that skipped steps are accepted; this must be
+  verified on a physical lock.
+
 `Booking.status` holds `confirmed`, `cancelled` and `revoked`. Whether a
 confirmed booking is current or historical is derived from its school year's
 access end; `ended` is not a stored booking state. The former `pending` state

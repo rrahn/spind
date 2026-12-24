@@ -1,5 +1,7 @@
 """Read model for the guardian dashboard: own children, own bookings and the booking release."""
 
+from datetime import date
+
 from django.conf import settings
 
 from .models import Booking, ClassGroup, Pupil, School, SchoolYear
@@ -52,6 +54,11 @@ def selectable_school_years(school, now):
     return [year for year in candidates if year.pk in configured_year_ids]
 
 
+def is_current(booking: Booking, today: date) -> bool:
+    """Current until the booked school year's access ends; a new release never moves it."""
+    return booking.status in ACTIVE and booking.slot.school_year.access_ends > today
+
+
 def locker_label(locker):
     return f"{locker.unit.number:03d}-{locker.compartment:02d}"
 
@@ -67,13 +74,9 @@ def guardian_overview(user):
     )
     bookings = list(
         Booking.objects.filter(pupil__guardian=user)
-        .select_related("pupil", "slot__school_year", "slot__locker__unit__floor")
+        .select_related("pupil", "slot__school_year", "slot__locker__unit__floor", "slot__locker__code_change_status")
         .order_by("-slot__school_year__access_starts", "-created_at")
     )
-    def is_current(booking):
-        """Current until the booked school year's access ends; a new release never moves it."""
-        return booking.status in ACTIVE and booking.slot.school_year.access_ends > today
-
     released_booked = {b.pupil_id for b in bookings if year and b.slot.school_year_id == year.pk and b.status in ACTIVE}
 
     def child(pupil):
@@ -93,9 +96,11 @@ def guardian_overview(user):
 
     def booking(item):
         locker = item.slot.locker
+        code_change = getattr(locker, "code_change_status", None)
         pupil = item.pupil
         status = item.status
-        if status == Booking.Status.CONFIRMED and not is_current(item):
+        current = is_current(item, today)
+        if status == Booking.Status.CONFIRMED and not current:
             status = "ended"
         return {
             "id": item.pk,
@@ -107,13 +112,14 @@ def guardian_overview(user):
             "school_year": item.slot.school_year.label,
             "status": status,
             "booked_at": item.created_at,
+            "code_status": code_change.status if current and code_change else None,
         }
 
     return {
         "guardian": {"first_name": user.first_name, "last_name": user.last_name, "email": user.email},
         "children": [child(pupil) for pupil in pupils],
-        "current_bookings": [booking(item) for item in bookings if is_current(item)],
-        "past_bookings": [booking(item) for item in bookings if not is_current(item)],
+        "current_bookings": [booking(item) for item in bookings if is_current(item, today)],
+        "past_bookings": [booking(item) for item in bookings if not is_current(item, today)],
         "release": {
             "open": year is not None,
             "school_year": year.label if year else None,

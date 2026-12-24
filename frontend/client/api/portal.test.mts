@@ -1,6 +1,6 @@
 import { describe, test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { addChild, getClassOptions, getOverview, updateChild } from './portal.ts';
+import { addChild, getClassOptions, getOverview, revealAccessCode, updateChild } from './portal.ts';
 
 function respondWith(status: number, body: unknown = {}) {
     globalThis.fetch = async () => new Response(JSON.stringify(body), { status });
@@ -107,5 +107,36 @@ describe('updating the details of a child', () => {
         assert.deepEqual(await updateChild('p1', details), { kind: 'unavailable' });
         globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
         assert.deepEqual(await updateChild('p1', details), { kind: 'unavailable' });
+    });
+});
+
+describe('revealing the code of a booking', () => {
+    beforeEach(signedInWithCsrfToken);
+
+    test('posts with the current CSRF token, bypasses caches and returns the code', async () => {
+        recordAndRespondWith(200, { code: '0427' });
+        assert.deepEqual(await revealAccessCode('b1'), { kind: 'ok', code: '0427' });
+        const [call] = calls;
+        assert.equal(call.url, '/api/v1/bookings/b1/access-code/reveal');
+        assert.equal(call.init.method, 'POST');
+        assert.equal(call.init.cache, 'no-store');
+        assert.equal((call.init.headers as Record<string, string>)['X-CSRFToken'], 'current-token');
+    });
+
+    test('a code that is not ready yet is reported as not ready', async () => {
+        recordAndRespondWith(409);
+        assert.deepEqual(await revealAccessCode('b1'), { kind: 'not-ready' });
+    });
+
+    test('a missing session means the guardian must sign in', async () => {
+        recordAndRespondWith(401);
+        assert.deepEqual(await revealAccessCode('b1'), { kind: 'signed-out' });
+    });
+
+    test('an unreachable code system, server errors and network failures are reported as unavailable', async () => {
+        recordAndRespondWith(503);
+        assert.deepEqual(await revealAccessCode('b1'), { kind: 'unavailable' });
+        globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+        assert.deepEqual(await revealAccessCode('b1'), { kind: 'unavailable' });
     });
 });
