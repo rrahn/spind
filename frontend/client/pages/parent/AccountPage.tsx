@@ -13,6 +13,8 @@ import EditChildDialog from './EditChildDialog';
 
 export type AccountState = { notice?: string } | null;
 
+const OVERVIEW_ERROR = 'Deine Übersicht konnte nicht geladen werden. Bitte versuche es später erneut.';
+
 export default function AccountPage() {
     const navigate = useNavigate();
     const notice = (useLocation().state as AccountState)?.notice;
@@ -22,27 +24,33 @@ export default function AccountPage() {
     const [forbidden, setForbidden] = useState(false);
     const [editingChild, setEditingChild] = useState<Child>();
     const overviewRequest = useRef(0);
+    const [overviewLoads, setOverviewLoads] = useState(0);
 
     const loadOverview = useCallback(() => {
         const request = ++overviewRequest.current;
         getOverview().then(result => {
             if (request !== overviewRequest.current) return;
-            if (result.kind === 'ok') setOverview(result.overview);
+            if (result.kind === 'ok') {
+                setOverview(result.overview);
+                setError(current => current === OVERVIEW_ERROR ? undefined : current);
+            }
             else if (result.kind === 'forbidden') setForbidden(true);
             else if (result.kind === 'signed-out') navigate('/anmelden', { replace: true, state: { from: '/konto' } satisfies LoginState });
-            else setError('Deine Übersicht konnte nicht geladen werden. Bitte versuche es später erneut.');
+            else setError(OVERVIEW_ERROR);
+            if (result.kind === 'ok' || result.kind === 'unavailable') setOverviewLoads(count => count + 1);
         });
     }, [navigate]);
 
     useEffect(loadOverview, [loadOverview]);
 
     // The reconciler can book a payment whose fresh code is still being made; refresh until no code is pending.
+    // Every finished load schedules the next one, so a failed refresh is retried too.
     const codePending = overview?.current_bookings.some(booking => booking.code_status === 'pending');
     useEffect(() => {
         if (!codePending) return;
         const timer = window.setTimeout(loadOverview, 3000);
         return () => window.clearTimeout(timer);
-    }, [overview, codePending, loadOverview]);
+    }, [overviewLoads, codePending, loadOverview]);
 
     async function signOut() {
         setSigningOut(true);
