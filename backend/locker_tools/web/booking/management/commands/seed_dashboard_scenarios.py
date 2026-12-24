@@ -209,6 +209,12 @@ class Command(BaseCommand):
             for key, lock_ref in RAS_TEST_LOCKS.items():
                 Locker.objects.filter(pk=lockers[key].pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
             self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS.values())} assigned to Mila's lockers")
+        # Seeded bookings skip payment, so no code change ran; their current codes are the ones to show.
+        for key in ((101, 2), (101, 3)):
+            if Locker.objects.filter(pk=lockers[key].pk).exclude(code_system="").exists():
+                LockerCodeChangeStatus.objects.get_or_create(
+                    locker=lockers[key], defaults={"status": LockerCodeChangeStatus.Status.READY, "started_at": now},
+                )
         self.stdout.write(f"{school.name}: {past.label} in the history, {this.label} running, {upcoming.label} released")
         self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {this.label} and {upcoming.label}, Jonas can still book")
 

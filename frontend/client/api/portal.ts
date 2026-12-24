@@ -79,3 +79,28 @@ export type UpdateChildResult = AddChildResult;
 export function updateChild(childId: string, details: NewChild): Promise<UpdateChildResult> {
     return send('PUT', `/api/v1/pupils/${encodeURIComponent(childId)}`, details);
 }
+
+export type RevealAccessCodeResult =
+    | { kind: 'ok'; code: string }
+    | { kind: 'not-ready' }
+    | { kind: 'signed-out' }
+    | { kind: 'unavailable' };
+
+// Asks for the code only when the guardian wants to see it; nothing may cache the answer.
+export async function revealAccessCode(bookingId: string): Promise<RevealAccessCodeResult> {
+    try {
+        const response = await fetch(`/api/v1/bookings/${encodeURIComponent(bookingId)}/access-code/reveal`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { Accept: 'application/json', 'X-CSRFToken': csrfToken() },
+        });
+        if (response.status === 401) return { kind: 'signed-out' };
+        if (response.status === 409) return { kind: 'not-ready' };
+        if (!response.ok) return { kind: 'unavailable' };
+        const { code } = await response.json();
+        return { kind: 'ok', code };
+    } catch {
+        return { kind: 'unavailable' };
+    }
+}

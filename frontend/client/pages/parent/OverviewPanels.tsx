@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Child, Overview, OverviewBooking } from '../../api/portal';
+import AccessCodeDialog from './AccessCodeDialog';
 import AddChildDialog from './AddChildDialog';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -34,11 +35,18 @@ const HISTORY_STATUS: Record<OverviewBooking['status'], string> = {
     ended: 'Beendet',
 };
 
+function LockerCode({ status, onReveal }: { status: OverviewBooking['code_status']; onReveal: () => void }) {
+    if (status === 'ready') return <button type="button" onClick={onReveal}>Code anzeigen</button>;
+    if (status === 'pending') return <span className="pp-locker-code-status">Code wird erstellt</span>;
+    return <span className="pp-locker-code-status">Code nicht verfügbar</span>;
+}
+
 function CurrentBooking({ booking }: { booking: OverviewBooking }) {
+    const [revealing, setRevealing] = React.useState(false);
     return <article className="pp-dash-booking">
         <div className="pp-small-locker">
             <span className="pp-locker-vents" aria-hidden="true" />
-            <div className="pp-locker-center"><strong>{booking.locker}</strong></div>
+            <div className="pp-locker-center"><strong>{booking.locker}</strong><LockerCode status={booking.code_status} onReveal={() => setRevealing(true)} /></div>
             <span className="pp-locker-handle" aria-hidden="true" />
         </div>
         <div className="pp-dash-booking-info">
@@ -51,7 +59,11 @@ function CurrentBooking({ booking }: { booking: OverviewBooking }) {
                 <Field caption="Klasse">{booking.class_label}</Field>
                 <Field caption="Ort">{booking.location}</Field>
             </dl>
+            {booking.code_status !== 'ready' && booking.code_status !== 'pending' && <p className="pp-locker-code-help">
+                Der Code für dieses Schließfach ist gerade nicht verfügbar. Bitte kontaktiere die Schule.
+            </p>}
         </div>
+        {revealing && <AccessCodeDialog bookingId={booking.id} locker={booking.locker} onClose={() => setRevealing(false)} />}
     </article>;
 }
 
