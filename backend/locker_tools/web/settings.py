@@ -1,5 +1,7 @@
 import os
 
+from django.core.exceptions import ImproperlyConfigured
+
 DEBUG = os.environ.get("DJANGO_DEBUG", "false") == "true"
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
@@ -20,9 +22,15 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.headless",
+    "locker_tools.web.apps.WebConfig",
     "locker_tools.web.booking",
-    "locker_tools.web.ras_simulator",
 ]
+CODE_SIMULATOR_ENABLED = os.environ.get("CODE_SIMULATOR_ENABLED", "false") == "true"
+if CODE_SIMULATOR_ENABLED:
+    if not DEBUG:
+        raise ImproperlyConfigured("CODE_SIMULATOR_ENABLED is only supported in development and tests")
+    INSTALLED_APPS.append("locker_tools.web.code_simulator")
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -92,10 +100,6 @@ SUMUP_API_KEY = os.environ.get("SUMUP_API_KEY", "")
 SUMUP_MERCHANT_CODE = os.environ.get("SUMUP_MERCHANT_CODE", "")
 # The single school guardians book for until multi-tenancy (#35); empty means "the only school".
 GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
-# Development-only RAS simulator; validated on startup when enabled (docs/ras-simulator.md).
-RAS_SIMULATOR_ENABLED = os.environ.get("RAS_SIMULATOR_ENABLED", "false") == "true"
-RAS_SIMULATOR_TOKEN = os.environ.get("RAS_SIMULATOR_TOKEN", "")
-RAS_SIMULATOR_KEY = os.environ.get("RAS_SIMULATOR_KEY", "")
 HEADLESS_FRONTEND_URLS = {
     "account_confirm_email": FRONTEND_URL + "/accounts/confirm-email/{key}",
     "account_reset_password": FRONTEND_URL + "/passwort-vergessen",

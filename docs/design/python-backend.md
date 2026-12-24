@@ -25,7 +25,7 @@ anonymise or remove records in the appropriate order.
 | Classroom | Floor, room label and optional normalized floor-plan anchor | Floor + label |
 | ClassGroup | School year, named class and classroom | School year + class label |
 | LockerUnit | Floor, cabinet number, normalized floor-plan anchor and dimensions | Floor + cabinet number |
-| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional vendor identifier | Unit + compartment |
+| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference | Unit + compartment; non-empty lock reference |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
@@ -67,6 +67,37 @@ direct ORM writes, generic admin editing or import shortcuts that bypass those
 rules. Booking/payment/credential tables are schema scaffolding, not a completed
 fulfillment workflow, and are intentionally not editable through generic admin.
 
+## Locker code systems
+
+The [`CodeSystem` protocol](../../backend/locker_tools/web/booking/code_system.py)
+is the seam for locker-code adapters. Each operation takes the lock reference in
+that system. `current_code` reads without changing the lock; `new_code`
+invalidates the current code and returns its replacement. Both return
+`AccessCode`, sensitive text that preserves leading zeroes.
+
+`LockUnknown` is permanent for the given reference. `CodeSystemUnavailable`
+means the operation is safe to retry. `OutcomeUnknown` applies only to
+replacement: read and reconcile the lock state before attempting another one.
+
+The in-process simulator requires explicit provisioning of each simulated lock.
+It uses four-digit codes and stores them encrypted in its own PostgreSQL table.
+Repeated provisioning leaves the current code unchanged. Tests install the
+simulator app; development can opt in with `CODE_SIMULATOR_ENABLED=true`.
+Non-debug deployments do not install it and reject attempts to enable it.
+Neither booking nor an HTTP route calls this adapter yet.
+The legacy HTTP simulator has been removed. Existing development databases
+may still have its unused table until they are recreated.
+
+Staff can assign a `code_system` registry key and a `lock_ref` when adding a
+locker. Both are omitted from guardian inventory. Lockers without a code system
+remain unassigned. Django explicitly registers adapter instances at startup.
+The class name is the persisted key (for example, `SimulatorCodeSystem`);
+renaming a registered class requires updating its locker assignments.
+The simulator derives its encryption key from Django's `SECRET_KEY`; reset the
+simulator data if that secret changes. The container runs
+`locker-web check_code_systems` after migrating and before serving to reject
+stored assignments to adapters that were not registered.
+
 ## Available Python REST interface
 
 OpenAPI: `http://localhost:3000/api/v1/openapi.json`; interactive docs:
@@ -94,7 +125,7 @@ Exact payloads and response schemas are in OpenAPI. Staff creates return the new
 UUID. Collection reads for pupils, holds, bookings and support return
 `{"items": [...], "count": N}` with `limit`/`offset` pagination. The initial inventory
 snapshot rejects more than 5,000 rows in any component rather than silently
-truncating. It excludes vendor identifiers and all pupil/credential data.
+truncating. It excludes code system assignments, lock references and all pupil/credential data.
 
 Guardian IDs come from the authenticated principal, never a submitted owner ID.
 Unknown and other guardians' pupil/hold IDs return 404. Missing login

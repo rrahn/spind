@@ -47,7 +47,7 @@ check:
     set -uo pipefail
     just _frontend "yarn lint && yarn typecheck && yarn test:client" 2>&1 | sed -u 's/^/[frontend] /' &
     frontend=$!
-    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
+    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
     backend=$?
     wait "$frontend"; frontend=$?
     [[ $frontend -eq 0 ]] || echo "check: frontend FAILED (eslint, tsc or client tests; see [frontend] lines)" >&2
@@ -62,7 +62,7 @@ lint:
 # Type-check the backend (mypy) and the frontend, including their tests.
 typecheck:
     cd {{backend_dir}} && uv run mypy
-    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments
+    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py
     just _frontend "yarn typecheck"
 
 # Run the frontend API client tests.
@@ -101,7 +101,7 @@ smoke-browser:
     export COMPOSE_PROJECT_NAME="spind-browser-$$"
     export APP_PORT=3100 MAIL_PORT=8125
     export DJANGO_DEBUG=true DJANGO_SECRET_KEY=local-browser-test-key
-    export POSTGRES_PASSWORD=local-browser-test-password RAS_SIMULATOR_ENABLED=false
+    export POSTGRES_PASSWORD=local-browser-test-password CODE_SIMULATOR_ENABLED=false
     compose() { docker compose --env-file /dev/null -f docker-compose.dev.yml "$@"; }
     trap 'compose down --volumes --rmi local' EXIT
     trap 'exit 130' INT

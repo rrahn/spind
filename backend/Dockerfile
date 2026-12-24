@@ -9,4 +9,4 @@ COPY tests ./tests
 RUN uv sync --frozen
 
 EXPOSE 8000
-CMD ["sh", "-c", "uv run --no-sync locker-web migrate --noinput && uv run --no-sync locker-web runserver 0.0.0.0:8000 --noreload"]
+CMD ["sh", "-c", "uv run --no-sync locker-web migrate --noinput && uv run --no-sync locker-web check_code_systems && uv run --no-sync locker-web runserver 0.0.0.0:8000 --noreload"]
