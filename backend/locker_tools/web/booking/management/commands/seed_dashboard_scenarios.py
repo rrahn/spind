@@ -39,7 +39,7 @@ def label(start):
 
 COMPARTMENTS_PER_UNIT = 12
 # Mila's past, running and upcoming lockers -> the locks of the RAS test account.
-RAS_TEST_LOCKS = {(1, 4): "394166", (101, 2): "394167", (101, 3): "394168"}
+RAS_TEST_LOCKS = ("394166", "394167", "394168")
 
 
 class Command(BaseCommand):
@@ -162,13 +162,16 @@ class Command(BaseCommand):
         child("Jonas", [(this, "5A", "007"), (upcoming, "6A", "007")])
 
         def book(school_year, locker, status):
+            """Return the locker Mila holds in that year."""
             # Reconcile per pupil and year: after a rollover an existing booking may sit on another locker.
-            if Booking.objects.filter(pupil=mila, school_year=school_year).update(status=status):
-                return
+            existing = Booking.objects.filter(pupil=mila, school_year=school_year)
+            if existing.update(status=status):
+                return existing.get().slot.locker
             slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=school_year)
             claim = {"slot": slot, "pupil": mila, "school_year": school_year, "class_label": mila_classes[school_year].label}
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(**claim, hold=hold, status=status, amount_cents=2000, currency="EUR")
+            return locker
 
         # Another synthetic family already booked some lockers, so the picker shows unavailable compartments.
         neighbour = User.objects.filter(email__iexact=NEIGHBOUR_EMAIL).first() or User.objects.create_user(
@@ -196,13 +199,15 @@ class Command(BaseCommand):
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(**claim, hold=hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
 
-        book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
-        book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
-        book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
+        milas_lockers = [
+            book(past, lockers[(1, 4)], Booking.Status.CONFIRMED),
+            book(this, lockers[(101, 2)], Booking.Status.CONFIRMED),
+            book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED),
+        ]
         if ras_test_locks:
-            for key, lock_ref in RAS_TEST_LOCKS.items():
-                Locker.objects.filter(pk=lockers[key].pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
-            self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS.values())} assigned to Mila's lockers")
+            for locker, lock_ref in zip(milas_lockers, RAS_TEST_LOCKS, strict=True):
+                Locker.objects.filter(pk=locker.pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
+            self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS)} assigned to Mila's lockers")
         self.stdout.write(f"{school.name}: {past.label} in the history, {this.label} running, {upcoming.label} released")
         self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {this.label} and {upcoming.label}, Jonas can still book")
 
