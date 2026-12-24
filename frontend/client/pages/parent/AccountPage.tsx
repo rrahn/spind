@@ -36,6 +36,14 @@ export default function AccountPage() {
 
     useEffect(loadOverview, [loadOverview]);
 
+    // The reconciler can book a payment whose fresh code is still being made; refresh until no code is pending.
+    const codePending = overview?.current_bookings.some(booking => booking.code_status === 'pending');
+    useEffect(() => {
+        if (!codePending) return;
+        const timer = window.setTimeout(loadOverview, 3000);
+        return () => window.clearTimeout(timer);
+    }, [overview, codePending, loadOverview]);
+
     async function signOut() {
         setSigningOut(true);
         setError(undefined);
