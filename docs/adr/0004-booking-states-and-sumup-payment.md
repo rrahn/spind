@@ -82,16 +82,17 @@ Booking confirmed ──> cancelled   (guardian, #73; refund rule open)
 ## A paid booking advances its lock code once
 
 Creating the confirmed booking is the only trigger for a fresh code. The
-transaction that creates the booking also sets the booked locker's code status
-to `pending`, and after it commits the backend asks the locker's code system
+transaction that creates the booking also sets the booked locker's
+`LockerCodeChangeStatus` to `pending`, and after it commits the backend asks the locker's code system
 for a new code once. Because booking creation is single-winner (the row locks
 above), a guardian's check and a concurrent reconciliation cannot both advance
 the lock. Every later advance (staff re-issue #157, guardian regeneration) must
-first claim the locker with a conditional update on its code status so it, too,
-has one winner.
+first claim the locker's code change status with a conditional update so it,
+too, has one winner.
 
-- **Spind stores no code.** The locker holds only its code status (`pending`,
-  `ready` or `error`) and, for staff, an error message. The guardian reads the current
+- **Spind stores no code.** `LockerCodeChangeStatus`, one row per locker,
+  holds only how the latest code change went (`pending`, `ready` or `error`)
+  and, for staff, an error message. The guardian reads the current
   code from the code system when needed.
 - **Every failure is handled by staff.** An unmapped locker, an unregistered
   code system, an unknown lock, an unreachable system, an unconfirmed outcome

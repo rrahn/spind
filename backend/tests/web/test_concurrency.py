@@ -16,6 +16,7 @@ from locker_tools.web.booking.models import (
     ClassGroup,
     Hold,
     Locker,
+    LockerCodeChangeStatus,
     PaymentAttempt,
     Pupil,
     School,
@@ -192,7 +193,7 @@ class TestPaymentCheckLocking:
 
         assert outcomes == [PaymentOutcome.BOOKED] * 4
         assert Booking.objects.filter(hold=hold, status="confirmed").count() == 1
-        assert Locker.objects.get(pk=inventory["locker"].pk).code_status == "ready"
+        assert LockerCodeChangeStatus.objects.get(locker=inventory["locker"]).status == "ready"
         assert SimulatedLock.objects.get(lock_ref="sim-1").generation == 1
 
 

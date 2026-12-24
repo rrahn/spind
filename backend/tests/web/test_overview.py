@@ -14,6 +14,7 @@ from locker_tools.web.booking.models import (
     ClassGroup,
     Hold,
     Locker,
+    LockerCodeChangeStatus,
     LockerSlot,
     LockerUnit,
     PaymentAttempt,
@@ -143,7 +144,7 @@ class TestBookingHistory:
     ) -> None:
         book(inventory["pupil"], inventory["locker"], inventory["year"])
         book(inventory["pupil"], inventory["locker"], past_year(inventory["school"]), class_label="6A")
-        Locker.objects.filter(pk=inventory["locker"].pk).update(code_status=code_status, code_error="staff only")
+        LockerCodeChangeStatus.objects.create(locker=inventory["locker"], status=code_status, error_message="staff only")
 
         data = client.get("/api/v1/overview").json()
 
@@ -295,7 +296,9 @@ class TestDashboardSeedRerun:
     def test_removes_only_stale_units_with_everything_that_references_them(self, upcoming, inventory):
         retained = LockerUnit.objects.get(floor__school=upcoming.school, number=1)
         stale = LockerUnit.objects.create(floor=retained.floor, number=999)
-        slot = LockerSlot.objects.create(locker=Locker.objects.create(unit=stale, compartment=1), school_year=upcoming)
+        stale_locker = Locker.objects.create(unit=stale, compartment=1)
+        code_change = LockerCodeChangeStatus.objects.create(locker=stale_locker, status="ready")
+        slot = LockerSlot.objects.create(locker=stale_locker, school_year=upcoming)
         pupil = Pupil.objects.create(guardian=inventory["pupil"].guardian, school=upcoming.school, first_name="Stale", last_name="Beispiel")
         claim = {"slot": slot, "pupil": pupil, "school_year": upcoming, "class_label": "6A"}
         hold = Hold.objects.create(**claim, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
@@ -309,6 +312,7 @@ class TestDashboardSeedRerun:
         for model, pk in [
             (LockerUnit, stale.pk), (LockerSlot, slot.pk), (Hold, hold.pk), (PaymentAttempt, payment.pk),
             (Booking, booking.pk), (SupportTicket, ticket.pk),
+            (LockerCodeChangeStatus, code_change.pk),
         ]:
             assert not model.objects.filter(pk=pk).exists()
         assert LockerUnit.objects.filter(pk=retained.pk).exists()

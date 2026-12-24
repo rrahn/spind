@@ -15,6 +15,7 @@ from locker_tools.web.booking.models import (
     Booking,
     Hold,
     Locker,
+    LockerCodeChangeStatus,
     LockerSlot,
     PaymentAttempt,
     Pupil,
@@ -203,8 +204,8 @@ class TestCodeAfterPayment:
             assert check(client, attempt).json()["status"] == "booked"
 
         assert callbacks == []
-        locker = Locker.objects.get(pk=hold.slot.locker_id)
-        assert (locker.code_status, locker.code_error) == ("ready", "")
+        change = LockerCodeChangeStatus.objects.get(locker_id=hold.slot.locker_id)
+        assert (change.status, change.error_message) == ("ready", "")
         assert SimulatedLock.objects.get(lock_ref=simulated_lock).generation == 1
 
     @pytest.mark.parametrize("error", [
@@ -224,10 +225,10 @@ class TestCodeAfterPayment:
             assert check(client, attempt).json()["status"] == "booked"
 
         assert Booking.objects.filter(hold=hold, status="confirmed").exists()
-        locker = Locker.objects.get(pk=hold.slot.locker_id)
-        assert locker.code_status == "error"
-        assert locker.code_error
-        assert "1234" not in locker.code_error
+        change = LockerCodeChangeStatus.objects.get(locker_id=hold.slot.locker_id)
+        assert change.status == "error"
+        assert change.error_message
+        assert "1234" not in change.error_message
 
     def test_locker_without_a_code_system_records_an_error(
         self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader,
@@ -238,8 +239,8 @@ class TestCodeAfterPayment:
         with django_capture_on_commit_callbacks(execute=True):
             assert check(client, attempt).json()["status"] == "booked"
 
-        locker = Locker.objects.get(pk=hold.slot.locker_id)
-        assert (locker.code_status, bool(locker.code_error)) == ("error", True)
+        change = LockerCodeChangeStatus.objects.get(locker_id=hold.slot.locker_id)
+        assert (change.status, bool(change.error_message)) == ("error", True)
 
     def test_paid_check_that_books_nothing_changes_no_code(
         self, client: Client, attempt: PaymentAttempt, reader: PaymentReader, simulated_lock: str,
@@ -251,7 +252,7 @@ class TestCodeAfterPayment:
             assert check(client, attempt).json()["status"] == "pending"
 
         assert callbacks == []
-        assert Locker.objects.get(lock_ref=simulated_lock).code_status == ""
+        assert not LockerCodeChangeStatus.objects.exists()
         assert SimulatedLock.objects.get(lock_ref=simulated_lock).generation == 0
 
 

@@ -67,7 +67,7 @@ def guardian_overview(user):
     )
     bookings = list(
         Booking.objects.filter(pupil__guardian=user)
-        .select_related("pupil", "slot__school_year", "slot__locker__unit__floor")
+        .select_related("pupil", "slot__school_year", "slot__locker__unit__floor", "slot__locker__code_change_status")
         .order_by("-slot__school_year__access_starts", "-created_at")
     )
     def is_current(booking):
@@ -93,6 +93,7 @@ def guardian_overview(user):
 
     def booking(item):
         locker = item.slot.locker
+        code_change = getattr(locker, "code_change_status", None)
         pupil = item.pupil
         status = item.status
         current = is_current(item)
@@ -108,7 +109,7 @@ def guardian_overview(user):
             "school_year": item.slot.school_year.label,
             "status": status,
             "booked_at": item.created_at,
-            "code_status": (locker.code_status or None) if current else None,
+            "code_status": code_change.status if current and code_change else None,
         }
 
     return {

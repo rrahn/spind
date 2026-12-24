@@ -5,6 +5,7 @@ from .floor import Floor
 from .hold import Hold
 from .identified_model import IdentifiedModel
 from .locker import Locker
+from .locker_code_change_status import LockerCodeChangeStatus
 from .locker_slot import LockerSlot
 from .locker_unit import LockerUnit
 from .payment_attempt import PaymentAttempt
@@ -22,6 +23,7 @@ __all__ = [
     "Hold",
     "IdentifiedModel",
     "Locker",
+    "LockerCodeChangeStatus",
     "LockerSlot",
     "LockerUnit",
     "PaymentAttempt",

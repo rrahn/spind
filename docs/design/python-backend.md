@@ -25,8 +25,9 @@ anonymise or remove records in the appropriate order.
 | Classroom | Floor, room label and optional normalized floor-plan anchor | Floor + label |
 | ClassGroup | School year, named class and classroom | School year + class label |
 | LockerUnit | Floor, cabinet number, normalized floor-plan anchor and dimensions | Floor + cabinet number |
-| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference, code status (`pending`, `ready`, `error`) with a staff-only error message, never the code | Unit + compartment; non-empty lock reference |
+| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference | Unit + compartment; non-empty lock reference |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
+| LockerCodeChangeStatus | Locker, how its latest code change went (`pending`, `ready`, `error`) and a staff-only error message; never the code | Locker |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
 | Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
@@ -45,6 +46,7 @@ erDiagram
     Classroom ||--o{ ClassGroup : houses
     Pupil }o--o| ClassGroup : current_class
     Locker ||--o{ LockerSlot : allocates
+    Locker ||--o| LockerCodeChangeStatus : tracks
     SchoolYear ||--o{ LockerSlot : applies
     Pupil ||--o{ Hold : requests
     SchoolYear ||--o{ Hold : applies

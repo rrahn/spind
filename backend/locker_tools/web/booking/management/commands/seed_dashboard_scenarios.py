@@ -16,6 +16,7 @@ from locker_tools.web.booking.models import (
     Floor,
     Hold,
     Locker,
+    LockerCodeChangeStatus,
     LockerSlot,
     LockerUnit,
     PaymentAttempt,
@@ -226,5 +227,6 @@ class Command(BaseCommand):
         PaymentAttempt.objects.filter(hold__in=holds).delete()
         holds.delete()
         slots.delete()
+        LockerCodeChangeStatus.objects.filter(locker__unit_id__in=stale).delete()
         Locker.objects.filter(unit_id__in=stale).delete()
         LockerUnit.objects.filter(pk__in=stale).delete()

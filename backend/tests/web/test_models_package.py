@@ -13,6 +13,7 @@ PUBLIC_MODELS = {
     "Hold": "hold",
     "IdentifiedModel": "identified_model",
     "Locker": "locker",
+    "LockerCodeChangeStatus": "locker_code_change_status",
     "LockerSlot": "locker_slot",
     "LockerUnit": "locker_unit",
     "PaymentAttempt": "payment_attempt",
