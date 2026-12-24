@@ -46,5 +46,5 @@ jobs:
         env:
           SUMUP_API_KEY: ${{ secrets.SUMUP_SANDBOX_API_KEY }}
           SUMUP_MERCHANT_CODE: ${{ secrets.SUMUP_SANDBOX_MERCHANT_CODE }}
-          RAS_API_KEY: ${{ secrets.RAS_API_KEY }}
+          RAS_API_KEY: ${{ secrets.RAS_TEST_API_KEY }}
         run: uv run --no-sync pytest

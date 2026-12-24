@@ -20,8 +20,8 @@ jobs:
       - name: Run the RAS test-account tests
         working-directory: backend
         env:
-          RAS_API_KEY: ${{ secrets.RAS_API_KEY }}
+          RAS_API_KEY: ${{ secrets.RAS_TEST_API_KEY }}
           RAS_LIVE_ADVANCE: "true"
         run: |
-          [[ -n "$RAS_API_KEY" ]] || { echo "Set the RAS_API_KEY repository secret." >&2; exit 1; }
+          [[ -n "$RAS_API_KEY" ]] || { echo "Set the RAS_TEST_API_KEY repository secret." >&2; exit 1; }
           uv run --no-sync pytest tests/web/test_ras_test_account.py -rs
