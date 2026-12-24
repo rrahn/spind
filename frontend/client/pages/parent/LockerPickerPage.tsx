@@ -318,15 +318,23 @@ export default function LockerPickerPage() {
                     freeByFloor={freeByFloor} onSelect={chooseFloor} />
                 <div className="lp-map-card">
                     <div className="lp-map-toolbar">
-                        <label>Raum
-                            <select value={roomId ?? ''} onChange={event => chooseRoom(event.target.value)}>
-                                <option value="" disabled>Raum wählen</option>
-                                {roomsOnFloor.map(room => <option key={room.id} value={room.id}>
-                                    {room.label}{room.id === classroom?.id ? ` · Klassenraum ${m.pupil.class_label}` : ''}
-                                </option>)}
-                            </select>
-                        </label>
-                        {classroom && roomId !== classroom.id && <button type="button" className="pp-text" onClick={() => focusRoom(m, classroom)}>Zum Klassenraum</button>}
+                        <div className="lp-map-room-controls">
+                            <label>Raum
+                                <select value={roomId ?? ''} onChange={event => chooseRoom(event.target.value)}>
+                                    <option value="" disabled>Raum wählen</option>
+                                    {roomsOnFloor.map(room => <option key={room.id} value={room.id}>
+                                        {room.label}{room.id === classroom?.id ? ` · Klassenraum ${m.pupil.class_label}` : ''}
+                                    </option>)}
+                                </select>
+                            </label>
+                            {classroom && roomId !== classroom.id && <button type="button" className="pp-text" onClick={() => focusRoom(m, classroom)}>Zum Klassenraum</button>}
+                        </div>
+                        {floor?.plan && <ul className="lp-plan-legend">
+                            {classroom?.floor_id === floor.id && <li><span className="lp-swatch lp-swatch-classroom" />Klassenraum {m.pupil.class_label}</li>}
+                            <li><span className="lp-swatch lp-swatch-free">5</span>Schrank, Zahl = freie Fächer</li>
+                            <li><span className="lp-swatch lp-swatch-chosen">5</span>Schrank mit deinem Fach</li>
+                            <li><span className="lp-swatch lp-swatch-full">0</span>kein Fach frei</li>
+                        </ul>}
                     </div>
                     {floor && <FloorPlan key={floor.id} plan={floor.plan} title={floor.label} rooms={roomsOnFloor}
                         classroomId={classroom?.floor_id === floor.id ? classroom.id : undefined}
@@ -342,13 +350,15 @@ export default function LockerPickerPage() {
                 </div>
             </section>
             <section className="lp-faces-column" aria-label="Schließfächer">
-                <ul className="lp-legend">
-                    <li><span className="lp-key lp-door-free" />frei</li>
-                    <li><span className="lp-key lp-door-selected" />gewählt</li>
-                    <li><span className="lp-key lp-door-taken" />belegt</li>
-                    <li><span className="lp-key lp-door-out_of_service" />nicht verfügbar</li>
-                </ul>
-                {held && <p className="lp-hold-hint">Solange Fach {held.label} reserviert ist, kannst du kein anderes wählen. Hebe die Reservierung auf, um zu wechseln.</p>}
+                <div className="lp-faces-toolbar">
+                    {held && <p className="lp-hold-hint">Solange Fach {held.label} reserviert ist, kannst du kein anderes wählen. Hebe die Reservierung auf, um zu wechseln.</p>}
+                    <ul className="lp-legend">
+                        <li><span className="lp-key lp-door-free" />frei</li>
+                        <li><span className="lp-key lp-door-selected" />gewählt</li>
+                        <li><span className="lp-key lp-door-taken" />belegt</li>
+                        <li><span className="lp-key lp-door-out_of_service" />nicht verfügbar</li>
+                    </ul>
+                </div>
                 {units.map(unit => <LockerFace key={unit.id} unit={unit} floorName={floor ? floorShortName(floor.level) : ''}
                     selectedId={selectedId} lostId={lostId} locked={Boolean(m.hold) || busy}
                     highlighted={unit.number === highlightedUnit} onSelect={select} />)}
