@@ -31,7 +31,7 @@ class RasCodeSystem:
         try:
             response = self._client.get(f"/lock/{lock_id}")
         except httpx.HTTPError as error:
-            raise _unavailable(f"Reading lock {lock_id}", error) from error
+            raise _unavailable(f"Reading lock {lock_id}", type(error).__name__) from None
         _reject_failure(response, lock_id, "Reading")
         code = _access_code(_json(response))
         if code is None:
@@ -44,9 +44,9 @@ class RasCodeSystem:
             response = self._client.post("/lock/advancecodes", params={"lock_id": lock_id})
         # Only a failed connection proves RAS never received the request.
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as error:
-            raise _unavailable(f"Advancing lock {lock_id}", error) from error
+            raise _unavailable(f"Advancing lock {lock_id}", type(error).__name__) from None
         except httpx.HTTPError as error:
-            raise _outcome_unknown(lock_id, error) from error
+            raise _outcome_unknown(lock_id, type(error).__name__) from None
         # Only a client error proves RAS refused the advance; a redirect or server error may follow a done one.
         if not response.is_success and not response.is_client_error:
             raise _outcome_unknown(lock_id, f"status {response.status_code}")
@@ -88,11 +88,12 @@ def _access_code(lock: object) -> AccessCode | None:
 
 
 # Log only the lock id and the failure; RAS answers contain codes and the master code.
-def _unavailable(action: str, reason: object) -> CodeSystemUnavailable:
+# Transport errors may quote the request headers, so callers pass only their type and drop the chain.
+def _unavailable(action: str, reason: str) -> CodeSystemUnavailable:
     logger.warning("%s failed at RAS: %s", action, reason)
     return CodeSystemUnavailable(f"{action} failed at RAS: {reason}")
 
 
-def _outcome_unknown(lock_id: str, reason: object) -> OutcomeUnknown:
+def _outcome_unknown(lock_id: str, reason: str) -> OutcomeUnknown:
     logger.warning("Advancing lock %s at RAS has an unknown outcome: %s", lock_id, reason)
     return OutcomeUnknown(f"Advancing lock {lock_id} at RAS has an unknown outcome: {reason}")
