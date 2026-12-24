@@ -113,8 +113,10 @@ master code or the API key. Adapter tests use synthetic responses with the
 observed field names. CI also reads test lock 394166 and checks for an unknown
 lock against the RAS test account when the `RAS_API_KEY` repository secret
 is set. Replacing a code rotates a real test lock, so that test runs only from
-the manually started *RAS test-lock replacement* workflow, or locally with
-`RAS_API_KEY` and `RAS_LIVE_ADVANCE=true`. It uses test lock 394168.
+the manually started *RAS test-lock replacement* workflow, or locally from
+`backend/` with the project `.env`, which is Compose syntax, not shell:
+`RAS_LIVE_ADVANCE=true uv run --env-file ../.env pytest tests/web/test_ras_test_account.py -rs`.
+It uses test lock 394168.
 
 ## Available Python REST interface
 
