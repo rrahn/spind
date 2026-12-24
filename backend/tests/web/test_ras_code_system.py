@@ -1,5 +1,6 @@
 import json
 import logging
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -137,3 +138,19 @@ class TestSecrecy:
 
         for secret in ("0427", "8813", "2096", "31415926", API_KEY):
             assert secret not in caplog.text
+
+    @pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ReadTimeout, httpx.LocalProtocolError])
+    def test_transport_errors_never_carry_the_api_key(self, error: type[httpx.TransportError], caplog: pytest.LogCaptureFixture) -> None:
+        def leaking(request: httpx.Request) -> httpx.Response:
+            raise error(f"bad header {request.headers['Authorization']}", request=request)
+        ras = RasDouble(leaking, leaking)
+        caplog.set_level(logging.DEBUG)
+
+        with pytest.raises(CodeSystemUnavailable) as read:
+            ras.code_system().current_code(LOCK_ID)
+        with pytest.raises((CodeSystemUnavailable, OutcomeUnknown)) as advance:
+            ras.code_system().new_code(LOCK_ID)
+
+        for failure in (read, advance):
+            assert API_KEY not in "".join(traceback.format_exception(failure.value))
+        assert API_KEY not in caplog.text

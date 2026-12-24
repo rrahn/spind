@@ -6,7 +6,7 @@ import pytest
 from django.apps import apps
 from django.core.management import CommandError, call_command
 
-from locker_tools.web.booking.models import Booking, Locker
+from locker_tools.web.booking.models import Booking, Locker, LockerSlot
 from locker_tools.web.code_simulator.models import SimulatedLock
 
 pytestmark = pytest.mark.django_db
@@ -48,6 +48,19 @@ class TestSeedRasTestLocks:
 
         assert self.ras_lockers() == {"394166": {"Mila"}, "394167": {"Mila"}, "394168": {"Mila"}}
         call_command("check_code_systems")
+
+    @pytest.mark.usefixtures("ras_configured")
+    def test_follows_milas_booking_after_it_moved_to_another_locker(self) -> None:
+        call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+        booking = Booking.objects.filter(pupil__first_name="Mila").latest("school_year__access_starts")
+        free = Locker.objects.exclude(lockerslot__school_year=booking.school_year).first()
+        assert free is not None
+        booking.slot = LockerSlot.objects.create(locker=free, school_year=booking.school_year)
+        booking.save(update_fields=["slot"])
+
+        call_command("seed_dashboard_scenarios", "--ras-test-locks", stdout=io.StringIO())
+
+        assert self.ras_lockers() == {"394166": {"Mila"}, "394167": {"Mila"}, "394168": {"Mila"}}
 
 
 class TestSeedSimulatedLocks:
