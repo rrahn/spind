@@ -28,20 +28,24 @@ def provision_code(locker_id: UUID) -> None:
     if locker.code_system not in code_systems():
         record(locker_id, f"Code system {locker.code_system} is not available")
         return
+    failure = None
     try:
         code_systems().get(locker.code_system).new_code(locker.lock_ref)
     except LockUnknown:
-        record(locker_id, f"{locker.code_system} does not know lock {locker.lock_ref}")
+        failure = f"{locker.code_system} does not know lock {locker.lock_ref}"
     except CodeSystemUnavailable:
-        record(locker_id, f"{locker.code_system} could not be reached; the code is unchanged")
+        failure = f"{locker.code_system} could not be reached; the code is unchanged"
     except OutcomeUnknown:
-        record(locker_id, f"{locker.code_system} did not confirm the new code")
+        failure = f"{locker.code_system} did not confirm the new code"
     except Exception as error:  # noqa: BLE001 - any failure must end in error, never a stuck pending code
-        record(locker_id, f"Unexpected {type(error).__name__} from {locker.code_system}")
-    else:
-        LockerCodeChangeStatus.objects.filter(locker_id=locker_id, status=LockerCodeChangeStatus.Status.PENDING).update(
-            status=LockerCodeChangeStatus.Status.READY,
-        )
+        failure = f"Unexpected {type(error).__name__} from {locker.code_system}"
+    # Recorded outside the handlers, so a failing write does not chain the code system's error and its message.
+    if failure is not None:
+        record(locker_id, failure)
+        return
+    LockerCodeChangeStatus.objects.filter(locker_id=locker_id, status=LockerCodeChangeStatus.Status.PENDING).update(
+        status=LockerCodeChangeStatus.Status.READY,
+    )
 
 
 def record(locker_id: UUID, message: str) -> None:

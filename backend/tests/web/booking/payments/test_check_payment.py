@@ -1,15 +1,19 @@
 import json
 import logging
+import traceback
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
 import pytest
 from allauth.account.models import EmailAddress
+from django.db import OperationalError
+from django.db.models import QuerySet
 from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.apps import code_systems
+from locker_tools.web.booking.code_provisioning import provision_code
 from locker_tools.web.booking.code_system import AccessCode, CodeSystemUnavailable, LockUnknown, OutcomeUnknown
 from locker_tools.web.booking.models import (
     Booking,
@@ -230,6 +234,22 @@ class TestCodeAfterPayment:
         assert change.status == "error"
         assert change.error_message
         assert "1234" not in change.error_message
+
+    @pytest.mark.parametrize("error", [OutcomeUnknown("lock 9876 code 1234"), RuntimeError("lock 9876 code 1234")])
+    def test_failed_error_record_never_carries_the_code_system_error(
+        self, hold: Hold, inventory: dict[str, Any], monkeypatch: pytest.MonkeyPatch, error: Exception,
+    ) -> None:
+        self.failing(monkeypatch, inventory, error)
+        LockerCodeChangeStatus.objects.create(locker=inventory["locker"], status="pending", started_at=timezone.now())
+
+        def lost_connection(*args: Any, **kwargs: Any) -> int:
+            raise OperationalError("connection lost")
+        monkeypatch.setattr(QuerySet, "update", lost_connection)
+
+        with pytest.raises(OperationalError) as failure:
+            provision_code(inventory["locker"].pk)
+
+        assert "1234" not in "".join(traceback.format_exception(failure.value))
 
     def test_locker_without_a_code_system_records_an_error(
         self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader,
