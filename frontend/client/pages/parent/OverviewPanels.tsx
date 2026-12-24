@@ -101,7 +101,6 @@ function BookingOffer({ child, schoolYear, onEditChild }: { child: Child; school
         return () => document.removeEventListener('keydown', dismiss);
     }, [blocked]);
     return <section className="pp-compact-availability">
-        <h2>Schließfach buchen</h2>
         <div className="pp-booking-offer">
             <dl className="pp-booking-meta">
                 <Field caption="Kind">{name}</Field>
