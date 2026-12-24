@@ -47,7 +47,6 @@ function CurrentBooking({ booking }: { booking: OverviewBooking }) {
         <div className="pp-small-locker">
             <span className="pp-locker-vents" aria-hidden="true" />
             <div className="pp-locker-center"><strong>{booking.locker}</strong><LockerCode status={booking.code_status} onReveal={() => setRevealing(true)} /></div>
-            <span className="pp-locker-handle" aria-hidden="true" />
         </div>
         <div className="pp-dash-booking-info">
             <header className="pp-dash-booking-head">
