@@ -1,4 +1,3 @@
-import binascii
 import secrets
 
 from cryptography.exceptions import InvalidTag
@@ -51,7 +50,8 @@ class SimulatorCodeSystem:
     def _read(self, lock: SimulatedLock) -> str:
         try:
             return decrypt(lock.encrypted_code, self._key, lock.lock_ref)
-        except (binascii.Error, InvalidTag, UnicodeDecodeError) as error:
+        # binascii and Unicode decoding errors are ValueErrors.
+        except (ValueError, InvalidTag) as error:
             raise CodeSystemUnavailable from error
 
     @staticmethod
