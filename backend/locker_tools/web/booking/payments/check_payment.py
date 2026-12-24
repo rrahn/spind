@@ -1,11 +1,13 @@
 import logging
 from collections.abc import Callable
+from functools import partial
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 
-from ..models import Booking, Hold, PaymentAttempt, Pupil, SchoolYear, User
+from ..code_provisioning import provision_code
+from ..models import Booking, Hold, Locker, PaymentAttempt, Pupil, SchoolYear, User
 from ..models.payment_attempt import OPEN_PAYMENT_STATUSES
 from ..services import database_now
 from .checked_payment import CheckedPayment
@@ -101,6 +103,9 @@ def confirm(attempt: PaymentAttempt, result: PaymentResult) -> CheckedPayment:
     attempt.save(update_fields=["status"])
     hold.status = Hold.Status.CONSUMED
     hold.save(update_fields=["status"])
+    # Only the check that creates the booking gets here, so each booking advances its lock code once.
+    Locker.objects.filter(pk=hold.slot.locker_id).update(code_status=Locker.CodeStatus.PENDING, code_error="")
+    transaction.on_commit(partial(provision_code, hold.slot.locker_id), robust=True)
     return CheckedPayment(attempt, PaymentOutcome.BOOKED, booking)
 
 

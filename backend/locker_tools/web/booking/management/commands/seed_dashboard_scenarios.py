@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from locker_tools.web.apps import code_systems
 from locker_tools.web.booking.models import (
-    AccessCredential,
     Booking,
     ClassGroup,
     Classroom,
@@ -199,6 +198,12 @@ class Command(BaseCommand):
         book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
         book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
         book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
+        if "SimulatorCodeSystem" in code_systems():
+            simulator = code_systems().get("SimulatorCodeSystem")
+            for locker in Locker.objects.filter(unit__floor__school=school, code_system=""):
+                lock_ref = f"sim-{locker.pk}"
+                simulator.provision_lock(lock_ref)
+                Locker.objects.filter(pk=locker.pk).update(code_system="SimulatorCodeSystem", lock_ref=lock_ref)
         if ras_test_locks:
             for key, lock_ref in RAS_TEST_LOCKS.items():
                 Locker.objects.filter(pk=lockers[key].pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
@@ -215,7 +220,6 @@ class Command(BaseCommand):
         ]
         slots = LockerSlot.objects.filter(locker__unit_id__in=stale)
         bookings = Booking.objects.filter(slot__in=slots)
-        AccessCredential.objects.filter(booking__in=bookings).delete()
         SupportTicket.objects.filter(booking__in=bookings).delete()
         bookings.delete()
         holds = Hold.objects.filter(slot__in=slots)

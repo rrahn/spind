@@ -9,7 +9,17 @@ from allauth.account.models import EmailAddress
 from django.test import Client
 from django.utils import timezone
 
-from locker_tools.web.booking.models import Booking, Hold, Locker, LockerSlot, PaymentAttempt, Pupil, User
+from locker_tools.web.apps import code_systems
+from locker_tools.web.booking.code_system import AccessCode, CodeSystemUnavailable, LockUnknown, OutcomeUnknown
+from locker_tools.web.booking.models import (
+    Booking,
+    Hold,
+    Locker,
+    LockerSlot,
+    PaymentAttempt,
+    Pupil,
+    User,
+)
 from locker_tools.web.booking.payments import (
     PaymentOutcome,
     PaymentResult,
@@ -18,6 +28,8 @@ from locker_tools.web.booking.payments import (
     ProviderUnavailable,
     check_attempt,
 )
+from locker_tools.web.code_simulator.models import SimulatedLock
+from locker_tools.web.code_system_registry import CodeSystemRegistry
 
 pytestmark = pytest.mark.django_db
 
@@ -148,6 +160,99 @@ class TestPaidCheckout:
         reader.while_asked = lambda: PaymentAttempt.objects.filter(pk=attempt.pk).update(status="succeeded")
 
         assert check(client, attempt).json() == booked
+
+
+class FailingCodeSystem:
+    """Fails every code change with the scripted error."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def current_code(self, lock_ref: str) -> AccessCode:
+        raise AssertionError("Issuing a code must not read the current one.")
+
+    def new_code(self, lock_ref: str) -> AccessCode:
+        raise self.error
+
+
+class TestCodeAfterPayment:
+    """The booking that a paid check creates gets exactly one fresh code; any failure is left to staff."""
+
+    @pytest.fixture
+    def simulated_lock(self, inventory: dict[str, Any]) -> str:
+        Locker.objects.filter(pk=inventory["locker"].pk).update(code_system="SimulatorCodeSystem", lock_ref="sim-1")
+        code_systems().get("SimulatorCodeSystem").provision_lock("sim-1")  # type: ignore[attr-defined]
+        return "sim-1"
+
+    @staticmethod
+    def failing(monkeypatch: pytest.MonkeyPatch, inventory: dict[str, Any], error: Exception) -> None:
+        registry = CodeSystemRegistry()
+        registry.register(FailingCodeSystem(error))
+        monkeypatch.setattr("locker_tools.web.booking.code_provisioning.code_systems", lambda: registry)
+        Locker.objects.filter(pk=inventory["locker"].pk).update(code_system="FailingCodeSystem", lock_ref="9876")
+
+    def test_paid_check_issues_one_fresh_code(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader, simulated_lock: str,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        reader.state = state(attempt, PaymentStatus.PAID)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert check(client, attempt).json()["status"] == "booked"
+        with django_capture_on_commit_callbacks(execute=True) as callbacks:
+            assert check(client, attempt).json()["status"] == "booked"
+
+        assert callbacks == []
+        locker = Locker.objects.get(pk=hold.slot.locker_id)
+        assert (locker.code_status, locker.code_error) == ("ready", "")
+        assert SimulatedLock.objects.get(lock_ref=simulated_lock).generation == 1
+
+    @pytest.mark.parametrize("error", [
+        LockUnknown("lock 9876 code 1234"),
+        CodeSystemUnavailable("lock 9876 code 1234"),
+        OutcomeUnknown("lock 9876 code 1234"),
+        RuntimeError("lock 9876 code 1234"),
+    ])
+    def test_failed_code_change_keeps_the_booking_and_records_an_error(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader, inventory: dict[str, Any],
+        monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any, error: Exception,
+    ) -> None:
+        self.failing(monkeypatch, inventory, error)
+        reader.state = state(attempt, PaymentStatus.PAID)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert check(client, attempt).json()["status"] == "booked"
+
+        assert Booking.objects.filter(hold=hold, status="confirmed").exists()
+        locker = Locker.objects.get(pk=hold.slot.locker_id)
+        assert locker.code_status == "error"
+        assert locker.code_error
+        assert "1234" not in locker.code_error
+
+    def test_locker_without_a_code_system_records_an_error(
+        self, client: Client, hold: Hold, attempt: PaymentAttempt, reader: PaymentReader,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        reader.state = state(attempt, PaymentStatus.PAID)
+
+        with django_capture_on_commit_callbacks(execute=True):
+            assert check(client, attempt).json()["status"] == "booked"
+
+        locker = Locker.objects.get(pk=hold.slot.locker_id)
+        assert (locker.code_status, bool(locker.code_error)) == ("error", True)
+
+    def test_paid_check_that_books_nothing_changes_no_code(
+        self, client: Client, attempt: PaymentAttempt, reader: PaymentReader, simulated_lock: str,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        reader.state = state(attempt, PaymentStatus.PAID, amount_cents=1999)
+
+        with django_capture_on_commit_callbacks(execute=True) as callbacks:
+            assert check(client, attempt).json()["status"] == "pending"
+
+        assert callbacks == []
+        assert Locker.objects.get(lock_ref=simulated_lock).code_status == ""
+        assert SimulatedLock.objects.get(lock_ref=simulated_lock).generation == 0
 
 
 class TestCheckWithoutPaymentAccount:

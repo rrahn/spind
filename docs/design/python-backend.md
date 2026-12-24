@@ -25,13 +25,12 @@ anonymise or remove records in the appropriate order.
 | Classroom | Floor, room label and optional normalized floor-plan anchor | Floor + label |
 | ClassGroup | School year, named class and classroom | School year + class label |
 | LockerUnit | Floor, cabinet number, normalized floor-plan anchor and dimensions | Floor + cabinet number |
-| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference | Unit + compartment; non-empty lock reference |
+| Locker | Individually bookable compartment; unit, compartment number, serviceability, optional code system and lock reference, code status (`pending`, `ready`, `error`) with a staff-only error message, never the code | Unit + compartment; non-empty lock reference |
 | Pupil | Owning guardian, school, given and family names, current class (unknown when empty) | No name-based deduplication |
 | LockerSlot | Locker's allocation identity for one school year | Locker + school year |
 | Hold | Pupil, school year, class label at selection time, slot, expiry and independent hold status | One active hold per slot and per pupil and school year |
 | Booking | Pupil, school year, class label copied from the hold, slot, originating hold, amount/currency and booking status | One confirmed booking per slot and per pupil and school year; originating hold |
 | PaymentAttempt | Hold, provider, provider checkout id and URL, amount/currency and payment outcome | Non-null provider reference; one open (`created`, `pending`, `unknown`) attempt per hold |
-| AccessCredential | Booking, fulfillment state, encrypted-code storage and version | Booking |
 | SupportTicket | Booking, opening user, message and support state | None |
 
 ```mermaid
@@ -55,7 +54,6 @@ erDiagram
     Pupil ||--o{ Booking : uses
     SchoolYear ||--o{ Booking : applies
     LockerSlot ||--o{ Booking : grants
-    Booking ||--o| AccessCredential : provisions
     Booking ||--o{ SupportTicket : reports
     User ||--o{ SupportTicket : opens
 ```
@@ -400,7 +398,6 @@ credentials.
 - Production hosting/DSGVO approval, AVV, TLS/proxy settings, SMTP delivery,
   least-privilege runtime database roles, encrypted disks/backups and restore
   testing. Names/email are **not field-encrypted** by this implementation.
-  `encrypted_code` is only a future storage field, not an encryption service.
 
 [Development Compose](../../frontend/docker-compose.dev.yml) runs Django's
 development server with debug enabled and a PostgreSQL initialisation user;

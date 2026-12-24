@@ -10,6 +10,7 @@ from django.test import Client
 from django.utils import timezone
 from ninja.errors import HttpError
 
+from locker_tools.web.apps import code_systems
 from locker_tools.web.booking.models import (
     Booking,
     ClassGroup,
@@ -23,6 +24,7 @@ from locker_tools.web.booking.models import (
 )
 from locker_tools.web.booking.payments import PaymentOutcome, PaymentResult, PaymentStatus, check_payment
 from locker_tools.web.booking.services import acquire_hold
+from locker_tools.web.code_simulator.models import SimulatedLock
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -158,7 +160,9 @@ def test_hold_expiring_while_waiting_for_the_pupil_is_not_returned(inventory, gu
 
 
 class TestPaymentCheckLocking:
-    def test_concurrent_checks_of_a_paid_checkout_create_one_booking(self, inventory, guardian, monkeypatch):
+    def test_concurrent_checks_of_a_paid_checkout_create_one_booking_with_one_fresh_code(self, inventory, guardian, monkeypatch):
+        Locker.objects.filter(pk=inventory["locker"].pk).update(code_system="SimulatorCodeSystem", lock_ref="sim-1")
+        code_systems().get("SimulatorCodeSystem").provision_lock("sim-1")
         hold = acquire_hold(guardian, inventory["pupil"].pk, inventory["locker"].pk)
         attempt = PaymentAttempt.objects.create(
             hold=hold, provider="sumup", amount_cents=2000, currency="EUR", status="pending", provider_reference="paid-checkout",
@@ -188,6 +192,8 @@ class TestPaymentCheckLocking:
 
         assert outcomes == [PaymentOutcome.BOOKED] * 4
         assert Booking.objects.filter(hold=hold, status="confirmed").count() == 1
+        assert Locker.objects.get(pk=inventory["locker"].pk).code_status == "ready"
+        assert SimulatedLock.objects.get(lock_ref="sim-1").generation == 1
 
 
     def test_confirmation_waiting_for_the_pupil_does_not_hold_the_hold(self, inventory, guardian):

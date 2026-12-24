@@ -633,6 +633,7 @@ class OverviewBookingOut(IdOut):
     school_year: str
     status: str
     booked_at: datetime
+    code_status: str | None
 
 
 class ReleaseOut(Schema):

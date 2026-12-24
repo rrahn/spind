@@ -10,7 +10,6 @@ from django.test import Client
 from django.utils import timezone
 
 from locker_tools.web.booking.models import (
-    AccessCredential,
     Booking,
     ClassGroup,
     Hold,
@@ -131,12 +130,26 @@ class TestBookingHistory:
         assert data["current_bookings"][0] | {"booked_at": None} == {
             "id": str(current.pk), "pupil_id": str(inventory["pupil"].pk), "child_name": "Synthetic Pupil",
             "locker": "001-01", "location": "Ground", "class_label": "7A", "school_year": "2027/28",
-            "status": "confirmed", "booked_at": None,
+            "status": "confirmed", "booked_at": None, "code_status": None,
         }
         assert [(b["school_year"], b["class_label"], b["status"]) for b in data["past_bookings"]] == [
             ("2025/26", "6A", "ended"),
         ]
         assert data["children"][0]["can_book"] is False
+
+    @pytest.mark.parametrize("code_status", ["pending", "ready", "error"])
+    def test_current_booking_shows_its_code_status_but_a_past_one_does_not(
+        self, client: Client, inventory: dict[str, Any], code_status: str,
+    ) -> None:
+        book(inventory["pupil"], inventory["locker"], inventory["year"])
+        book(inventory["pupil"], inventory["locker"], past_year(inventory["school"]), class_label="6A")
+        Locker.objects.filter(pk=inventory["locker"].pk).update(code_status=code_status, code_error="staff only")
+
+        data = client.get("/api/v1/overview").json()
+
+        assert [b["code_status"] for b in data["current_bookings"]] == [code_status]
+        assert [b["code_status"] for b in data["past_bookings"]] == [None]
+        assert "staff only" not in str(data)
 
     @staticmethod
     def running_year(school: School, access_ends: date) -> SchoolYear:
@@ -288,7 +301,6 @@ class TestDashboardSeedRerun:
         hold = Hold.objects.create(**claim, expires_at=timezone.now(), status=Hold.Status.CONSUMED)
         payment = PaymentAttempt.objects.create(hold=hold, provider="demo", amount_cents=2000, currency="EUR")
         booking = Booking.objects.create(**claim, hold=hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
-        credential = AccessCredential.objects.create(booking=booking)
         ticket = SupportTicket.objects.create(booking=booking, opened_by=inventory["pupil"].guardian, message="Stuck")
 
         for _ in range(2):
@@ -296,7 +308,7 @@ class TestDashboardSeedRerun:
 
         for model, pk in [
             (LockerUnit, stale.pk), (LockerSlot, slot.pk), (Hold, hold.pk), (PaymentAttempt, payment.pk),
-            (Booking, booking.pk), (AccessCredential, credential.pk), (SupportTicket, ticket.pk),
+            (Booking, booking.pk), (SupportTicket, ticket.pk),
         ]:
             assert not model.objects.filter(pk=pk).exists()
         assert LockerUnit.objects.filter(pk=retained.pk).exists()

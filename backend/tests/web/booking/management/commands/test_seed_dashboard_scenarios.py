@@ -7,6 +7,7 @@ from django.apps import apps
 from django.core.management import CommandError, call_command
 
 from locker_tools.web.booking.models import Booking, Locker
+from locker_tools.web.code_simulator.models import SimulatedLock
 
 pytestmark = pytest.mark.django_db
 
@@ -46,4 +47,16 @@ class TestSeedRasTestLocks:
             call_command("seed_dashboard_scenarios", "--ras-test-locks", stdout=io.StringIO())
 
         assert self.ras_lockers() == {"394166": {"Mila"}, "394167": {"Mila"}, "394168": {"Mila"}}
+        call_command("check_code_systems")
+
+
+class TestSeedSimulatedLocks:
+    def test_maps_every_locker_to_a_simulated_lock_repeatably(self) -> None:
+        for _ in range(2):
+            call_command("seed_dashboard_scenarios", stdout=io.StringIO())
+
+        refs = set(Locker.objects.values_list("lock_ref", flat=True))
+        assert set(Locker.objects.values_list("code_system", flat=True)) == {"SimulatorCodeSystem"}
+        assert set(SimulatedLock.objects.values_list("lock_ref", flat=True)) == refs
+        assert set(SimulatedLock.objects.values_list("generation", flat=True)) == {0}
         call_command("check_code_systems")

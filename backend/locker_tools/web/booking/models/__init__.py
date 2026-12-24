@@ -1,4 +1,3 @@
-from .access_credential import AccessCredential
 from .booking import Booking
 from .class_group import ClassGroup
 from .classroom import Classroom
@@ -16,7 +15,6 @@ from .support_ticket import SupportTicket
 from .user import User
 
 __all__ = [
-    "AccessCredential",
     "Booking",
     "ClassGroup",
     "Classroom",
