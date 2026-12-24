@@ -6,6 +6,7 @@ import pytest
 
 from locker_tools import local_env
 
+
 @pytest.fixture
 def standalone_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(local_env, "main_checkout", lambda: None)
