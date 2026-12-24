@@ -110,10 +110,11 @@ class TestNewCode:
         fail(httpx.ReadTimeout),
         fail(httpx.RemoteProtocolError),
         answer(502, {"message": "Bad Gateway"}),
+        lambda request: httpx.Response(303, headers={"Location": f"{BASE_URL}/lock/{LOCK_ID}"}),
         lambda request: httpx.Response(200, text="<html>maintenance</html>"),
         answer(200, []),
         answer(200, recorded("lock.json")),
-    ], ids=["read-timeout", "dropped", "server-error", "not-json", "empty", "not-a-list"])
+    ], ids=["read-timeout", "dropped", "server-error", "redirect", "not-json", "empty", "not-a-list"])
     def test_advance_without_a_definite_answer_has_an_unknown_outcome(self, handler: Handler) -> None:
         ras = RasDouble(handler)
 

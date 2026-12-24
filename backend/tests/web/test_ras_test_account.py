@@ -23,9 +23,12 @@ class TestRasTestAccount:
 
     def test_reads_a_four_digit_code_without_changing_it(self, ras: RasCodeSystem) -> None:
         code = ras.current_code(READ_LOCK)
+        # Booleans only, so a failing assertion never prints a working lock code into CI logs.
+        four_digits = re.fullmatch(r"[0-9]{4}", code) is not None
+        unchanged = ras.current_code(READ_LOCK) == code
 
-        assert re.fullmatch(r"[0-9]{4}", code)
-        assert ras.current_code(READ_LOCK) == code
+        assert four_digits, "the current code is not four digits"
+        assert unchanged, "reading the code changed it"
 
     def test_lock_outside_the_account_is_unknown(self, ras: RasCodeSystem) -> None:
         with pytest.raises(LockUnknown):
@@ -36,7 +39,10 @@ class TestRasTestAccount:
         original = ras.current_code(ADVANCE_LOCK)
 
         replacement = ras.new_code(ADVANCE_LOCK)
+        four_digits = re.fullmatch(r"[0-9]{4}", replacement) is not None
+        changed = replacement != original
+        now_current = ras.current_code(ADVANCE_LOCK) == replacement
 
-        assert re.fullmatch(r"[0-9]{4}", replacement)
-        assert replacement != original
-        assert ras.current_code(ADVANCE_LOCK) == replacement
+        assert four_digits, "the replacement is not four digits"
+        assert changed, "the replacement equals the original code"
+        assert now_current, "the replacement is not the current code"
