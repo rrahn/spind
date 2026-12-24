@@ -1,0 +1,15 @@
+[
+  {
+    "id": 394166,
+    "serial": "0001",
+    "prefix": "00",
+    "previous_access_code_2": "8813",
+    "previous_access_code": "0427",
+    "current_access_code": "2096",
+    "next_access_code": "6731",
+    "master_code": "31415926",
+    "eu_location_1": "Demo-Gesamtschule",
+    "eu_location_2": "EG",
+    "eu_location_3": "101"
+  }
+]

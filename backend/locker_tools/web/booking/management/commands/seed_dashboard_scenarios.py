@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
+from locker_tools.web.apps import code_systems
 from locker_tools.web.booking.models import (
     AccessCredential,
     Booking,
@@ -37,19 +38,30 @@ def label(start):
 
 
 COMPARTMENTS_PER_UNIT = 12
+# Mila's past, running and upcoming lockers -> the locks of the RAS test account.
+RAS_TEST_LOCKS = ("394166", "394167", "394168")
 
 
 class Command(BaseCommand):
     help = "Seed a demo school, released next school year and a synthetic family for the guardian dashboard."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--ras-test-locks", action="store_true",
+            help="Assign Mila's three booked lockers to the RAS test locks 394166-394168 (needs RAS_API_KEY).",
+        )
+
     def handle(self, *args, **options):
         if not settings.DEBUG and not os.environ.get("DJANGO_SETTINGS_MODULE", "").endswith("settings_test"):
             raise CommandError("Refusing to seed synthetic data outside debug or test settings.")
+        # Startup refuses lockers assigned to an unregistered code system.
+        if options["ras_test_locks"] and "RasCodeSystem" not in code_systems():
+            raise CommandError("--ras-test-locks needs RAS_API_KEY, otherwise the server refuses to start.")
         call_command("seed_auth_scenarios", stdout=self.stdout)
         with transaction.atomic():
-            self.seed()
+            self.seed(ras_test_locks=options["ras_test_locks"])
 
-    def seed(self):
+    def seed(self, ras_test_locks=False):
         now = timezone.now()
         today = timezone.localdate()
         current = today.year if today.month >= 8 else today.year - 1
@@ -150,13 +162,16 @@ class Command(BaseCommand):
         child("Jonas", [(this, "5A", "007"), (upcoming, "6A", "007")])
 
         def book(school_year, locker, status):
+            """Return the locker Mila holds in that year."""
             # Reconcile per pupil and year: after a rollover an existing booking may sit on another locker.
-            if Booking.objects.filter(pupil=mila, school_year=school_year).update(status=status):
-                return
+            existing = Booking.objects.filter(pupil=mila, school_year=school_year)
+            if existing.update(status=status):
+                return existing.get().slot.locker
             slot, _ = LockerSlot.objects.get_or_create(locker=locker, school_year=school_year)
             claim = {"slot": slot, "pupil": mila, "school_year": school_year, "class_label": mila_classes[school_year].label}
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(**claim, hold=hold, status=status, amount_cents=2000, currency="EUR")
+            return locker
 
         # Another synthetic family already booked some lockers, so the picker shows unavailable compartments.
         neighbour = User.objects.filter(email__iexact=NEIGHBOUR_EMAIL).first() or User.objects.create_user(
@@ -184,9 +199,17 @@ class Command(BaseCommand):
             hold = Hold.objects.create(**claim, expires_at=now, status=Hold.Status.CONSUMED)
             Booking.objects.create(**claim, hold=hold, status=Booking.Status.CONFIRMED, amount_cents=2000, currency="EUR")
 
-        book(past, lockers[(1, 4)], Booking.Status.CONFIRMED)
-        book(this, lockers[(101, 2)], Booking.Status.CONFIRMED)
-        book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED)
+        milas_lockers = [
+            book(past, lockers[(1, 4)], Booking.Status.CONFIRMED),
+            book(this, lockers[(101, 2)], Booking.Status.CONFIRMED),
+            book(upcoming, lockers[(101, 3)], Booking.Status.CONFIRMED),
+        ]
+        if ras_test_locks:
+            # A rerun after a booking moved would otherwise put a test lock on two lockers.
+            Locker.objects.filter(lock_ref__in=RAS_TEST_LOCKS).update(code_system="", lock_ref="")
+            for locker, lock_ref in zip(milas_lockers, RAS_TEST_LOCKS, strict=True):
+                Locker.objects.filter(pk=locker.pk).update(code_system="RasCodeSystem", lock_ref=lock_ref)
+            self.stdout.write(f"RAS test locks {', '.join(RAS_TEST_LOCKS)} assigned to Mila's lockers")
         self.stdout.write(f"{school.name}: {past.label} in the history, {this.label} running, {upcoming.label} released")
         self.stdout.write(f"{GUARDIAN_EMAIL}: Mila booked for {this.label} and {upcoming.label}, Jonas can still book")
 

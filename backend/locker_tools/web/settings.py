@@ -98,6 +98,9 @@ FRONTEND_URL = os.environ.get("LOCKER_FRONTEND_URL", "http://localhost:3000").rs
 PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "sumup")
 SUMUP_API_KEY = os.environ.get("SUMUP_API_KEY", "")
 SUMUP_MERCHANT_CODE = os.environ.get("SUMUP_MERCHANT_CODE", "")
+# Lockers can use the RASLock API only when its key is set; RAS_BASE_URL defaults to the documented endpoint.
+RAS_BASE_URL = os.environ.get("RAS_BASE_URL") or "https://remote-locking.com/api"
+RAS_API_KEY = os.environ.get("RAS_API_KEY", "")
 # The single school guardians book for until multi-tenancy (#35); empty means "the only school".
 GUARDIAN_SCHOOL_SLUG = os.environ.get("GUARDIAN_SCHOOL_SLUG", "")
 HEADLESS_FRONTEND_URLS = {

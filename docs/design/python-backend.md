@@ -98,6 +98,26 @@ simulator data if that secret changes. The container runs
 `locker-web check_code_systems` after migrating and before serving to reject
 stored assignments to adapters that were not registered.
 
+`RasCodeSystem` connects to the Euro-Locks
+[RASLock API](https://remote-locking.com/api/documentation). It is registered only
+when `RAS_API_KEY` is set; `RAS_BASE_URL` defaults to
+`https://remote-locking.com/api`. Its `lock_ref` is the numeric RAS lock id.
+`current_code` reads `current_access_code` from `GET /lock/{id}`. `new_code` sends
+exactly one `POST /lock/advancecodes?lock_id={id}` and returns the new current code.
+RAS answers `422` for unknown locks and locks owned by another account; the
+adapter raises `LockUnknown`. Failed reads, rejected requests (such as `401` or
+`429`) and replacements that could not connect are `CodeSystemUnavailable`.
+A replacement that may have reached RAS without a readable success, such as a
+read timeout or `5xx`, is `OutcomeUnknown`. The adapter never logs codes, the
+master code or the API key. Adapter tests use synthetic responses with the
+observed field names. CI also reads test lock 394166 and checks for an unknown
+lock against the RAS test account when the `RAS_TEST_API_KEY` repository secret
+is set. Replacing a code rotates a real test lock, so that test runs only from
+the manually started *RAS test-lock replacement* workflow, or locally from
+`backend/` with the project `.env`, which is Compose syntax, not shell:
+`RAS_LIVE_ADVANCE=true uv run --env-file ../.env pytest tests/web/test_ras_test_account.py -rs`.
+It uses test lock 394168.
+
 ## Available Python REST interface
 
 OpenAPI: `http://localhost:3000/api/v1/openapi.json`; interactive docs:
@@ -353,7 +373,10 @@ Re-run `just up` after changing Python code: this initial image does not bind-mo
 the host package/virtualenv. No synthetic inventory is seeded automatically. `just seed` adds a demo school
 with two history years and a released current year; for
 `verified-parent@example.invalid` Mila is booked for the released year and Jonas can still book; otherwise create staff-managed reference data
-through the Python API before adding pupils.
+through the Python API before adding pupils. With `RAS_API_KEY` set,
+`just seed --ras-test-locks` also assigns Mila's three booked lockers to the RAS
+test locks 394166–394168. This lets you read and advance real test-lock codes
+manually. Without this option, seeded lockers keep no code system.
 
 For host-side targeted tests, prefer `just test-db tests/web/test_accounts.py -k signup`:
 it needs only Docker and uv, not the compose stack. `just test-db-seed` stores
@@ -371,8 +394,8 @@ credentials.
 - Webhooks and refunds. A hold with an open attempt cannot be released; the
   payment is left to SumUp. Bookings are created only by a verified payment check; there is no
   create-booking endpoint and no client-supplied `paid` flag.
-- Code provisioning/rotation/reveal, encrypted credential writes, master-code
-  management and connection to the Django RAS simulator.
+- Code provisioning/rotation/reveal in booking, encrypted credential writes and
+  master-code management.
 - Staff support workflow, WhatsApp delivery, access revocation and retention.
 - Production hosting/DSGVO approval, AVV, TLS/proxy settings, SMTP delivery,
   least-privilege runtime database roles, encrypted disks/backups and restore

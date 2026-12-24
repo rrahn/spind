@@ -47,7 +47,7 @@ check:
     set -uo pipefail
     just _frontend "yarn lint && yarn typecheck && yarn test:client" 2>&1 | sed -u 's/^/[frontend] /' &
     frontend=$!
-    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
+    { (cd {{backend_dir}} && uv run ruff check . && uv run mypy && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py locker_tools/web/ras_code_system.py) && just test-db; } 2>&1 | sed -u 's/^/[backend] /'
     backend=$?
     wait "$frontend"; frontend=$?
     [[ $frontend -eq 0 ]] || echo "check: frontend FAILED (eslint, tsc or client tests; see [frontend] lines)" >&2
@@ -62,7 +62,7 @@ lint:
 # Type-check the backend (mypy) and the frontend, including their tests.
 typecheck:
     cd {{backend_dir}} && uv run mypy
-    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py
+    cd {{backend_dir}} && uv run mypy --config-file mypy-strict.ini locker_tools/web/booking/class_systems locker_tools/web/booking/services.py locker_tools/web/booking/payments locker_tools/web/booking/code_system.py locker_tools/web/ras_code_system.py
     just _frontend "yarn typecheck"
 
 # Run the frontend API client tests.
@@ -161,8 +161,9 @@ test-db-seed: test-db-up
     cd {{backend_dir}} && env {{test_db_env}} {{test_db_django}} uv run locker-web seed_dashboard_scenarios
 
 # Seed synthetic guardians, a demo school with a released school year and a sample family into the running stack.
-seed:
-    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios
+# `just seed --ras-test-locks` also assigns three booked lockers to the RAS test locks (needs RAS_API_KEY).
+seed *args:
+    docker compose --env-file .env -f {{dev_compose}} exec -T backend uv run --no-sync locker-web seed_dashboard_scenarios {{args}}
 
 # Interactive DB schema diagram -> build/db-schema.html (source: branch = this checkout's migrations, live = running stack).
 db-schema source="branch":

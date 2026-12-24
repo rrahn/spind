@@ -18,3 +18,5 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 # Lets startup pass; tests/web/conftest.py clears the key again so no test reaches SumUp by accident.
 SUMUP_API_KEY = "test-only-not-a-sumup-key"
 SUMUP_MERCHANT_CODE = "MTEST"
+# No test may reach the real RASLock API.
+RAS_API_KEY = ""

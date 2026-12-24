@@ -17,6 +17,10 @@ class WebConfig(AppConfig):
 
             key = salted_hmac("locker_tools.code_simulator", "", algorithm="sha256").digest()
             self.code_systems.register(SimulatorCodeSystem(key))
+        if settings.RAS_API_KEY:
+            from .ras_code_system import RasCodeSystem
+
+            self.code_systems.register(RasCodeSystem.connect(settings.RAS_BASE_URL, settings.RAS_API_KEY))
 
 
 def code_systems() -> CodeSystemRegistry:
