@@ -178,6 +178,21 @@ test.describe('guardian picks a locker', () => {
         expect(below && plan && below.y + below.height <= plan.y + plan.height).toBe(true);
     });
 
+    test('draws room boxes flat: 8% of the plan wide, 4% high, with the caption fitting inside', async ({ page }) => {
+        await serveMap(page, demoLockerMap);
+        await page.goto('/konto/schliessfach/p1');
+        await page.setViewportSize({ width: 1280, height: 800 });
+
+        const room = page.getByRole('button', { name: /^Raum 007/ });
+        const box = await room.boundingBox();
+        const plan = await page.locator('.lp-plan-annotations').boundingBox();
+        expect(box && plan).toBeTruthy();
+        expect(box!.width).toBeCloseTo(plan!.width * .08, 0);
+        expect(box!.height).toBeCloseTo(plan!.width * .04, 0);
+        await expect(room.locator('.lp-room-marker-prefix')).toBeVisible();
+        expect(await room.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+    });
+
     test('moves to the nearest available floor when the classroom floor is full', async ({ page }) => {
         const map = withSuggestion(withoutFreeLockers(demoLockerMap(), 'f0'), 'r007', 'u101', 'l101-7', true);
         await serveMap(page, () => map);
