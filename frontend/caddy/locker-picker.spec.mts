@@ -178,20 +178,25 @@ test.describe('guardian picks a locker', () => {
         expect(below && plan && below.y + below.height <= plan.y + plan.height).toBe(true);
     });
 
-    test('keeps room boxes slim on wide plans and at least 28 px wide on narrow ones', async ({ page }) => {
-        await serveMap(page, demoLockerMap);
+    test('keeps room boxes at 6% of the plan, at least 28 px but never above 8%', async ({ page }) => {
+        // A single 3. OG cabinet keeps the plan from turning dense, so it shrinks with the viewport.
+        await serveMap(page, () => {
+            const map = demoLockerMap();
+            return { ...map, units: map.units.filter(unit => unit.number !== 302) };
+        });
         await page.goto('/konto/schliessfach/p1');
+        await page.getByRole('button', { name: /^3\. OG/ }).click();
 
-        for (const { width, minRoomWidth, maxRoomRatio } of [
-            { width: 1280, minRoomWidth: 0, maxRoomRatio: .061 },
-            { width: 390, minRoomWidth: 27.5, maxRoomRatio: .081 },
+        for (const { width, expected } of [
+            { width: 1280, expected: (plan: number) => plan * .06 },
+            { width: 430, expected: () => 28 },
+            { width: 320, expected: (plan: number) => plan * .08 },
         ]) {
             await page.setViewportSize({ width, height: 800 });
-            const room = await page.getByRole('button', { name: /^Raum 007/ }).boundingBox();
+            const room = await page.getByRole('button', { name: /^Raum 301/ }).boundingBox();
             const plan = await page.locator('.lp-plan-annotations').boundingBox();
             expect(room && plan).toBeTruthy();
-            expect(room!.width).toBeGreaterThanOrEqual(minRoomWidth);
-            expect(room!.width / plan!.width).toBeLessThanOrEqual(maxRoomRatio);
+            expect(room!.width).toBeCloseTo(expected(plan!.width), 0);
         }
     });
 
