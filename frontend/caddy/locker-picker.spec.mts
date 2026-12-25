@@ -178,26 +178,19 @@ test.describe('guardian picks a locker', () => {
         expect(below && plan && below.y + below.height <= plan.y + plan.height).toBe(true);
     });
 
-    test('keeps room boxes at 6% of the plan, at least 28 px but never above 8%', async ({ page }) => {
-        // A single 3. OG cabinet keeps the plan from turning dense, so it shrinks with the viewport.
-        await serveMap(page, () => {
-            const map = demoLockerMap();
-            return { ...map, units: map.units.filter(unit => unit.number !== 302) };
-        });
+    test('draws room boxes flat: 8% of the plan wide, 4% high, with the caption fitting inside', async ({ page }) => {
+        await serveMap(page, demoLockerMap);
         await page.goto('/konto/schliessfach/p1');
-        await page.getByRole('button', { name: /^3\. OG/ }).click();
+        await page.setViewportSize({ width: 1280, height: 800 });
 
-        for (const { width, expected } of [
-            { width: 1280, expected: (plan: number) => plan * .06 },
-            { width: 430, expected: () => 28 },
-            { width: 320, expected: (plan: number) => plan * .08 },
-        ]) {
-            await page.setViewportSize({ width, height: 800 });
-            const room = await page.getByRole('button', { name: /^Raum 301/ }).boundingBox();
-            const plan = await page.locator('.lp-plan-annotations').boundingBox();
-            expect(room && plan).toBeTruthy();
-            expect(room!.width).toBeCloseTo(expected(plan!.width), 0);
-        }
+        const room = page.getByRole('button', { name: /^Raum 007/ });
+        const box = await room.boundingBox();
+        const plan = await page.locator('.lp-plan-annotations').boundingBox();
+        expect(box && plan).toBeTruthy();
+        expect(box!.width).toBeCloseTo(plan!.width * .08, 0);
+        expect(box!.height).toBeCloseTo(plan!.width * .04, 0);
+        await expect(room.locator('.lp-room-marker-prefix')).toBeVisible();
+        expect(await room.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
     });
 
     test('moves to the nearest available floor when the classroom floor is full', async ({ page }) => {

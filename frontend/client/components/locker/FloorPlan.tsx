@@ -20,7 +20,7 @@ type Props = {
 const percent = (coordinate: number) => `${coordinate / 100}%`;
 
 // Room boxes, as fractions of the plan width; keep in sync with `.lp-room-marker` in LockerPicker.css.
-const ROOM_DEPTH = 0.055;
+const ROOM_DEPTH = 0.04;
 
 /** A room anchor is its door's midpoint on the wall's outer face; the box extends away from the corridor. */
 const opensUpward = (room: MapRoom) => room.y < 5000;
