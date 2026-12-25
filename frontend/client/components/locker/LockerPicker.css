@@ -104,9 +104,9 @@
     font-weight: 600;
     line-height: 1;
 }
-/* Room box: 8% of the plan wide, ROOM_DEPTH (FloorPlan.tsx) deep, open towards the wall its anchor sits on. */
+/* Room box: ROOM_DEPTH (FloorPlan.tsx) deep, open towards the wall its anchor sits on. */
 .lp-plan-annotations .lp-room-marker {
-    width: 8%; height: 5.5cqw; padding: 0 2px; overflow: hidden;
+    width: clamp(6%, 28px, 8%); height: 5.5cqw; padding: 0 2px; overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15em;
     --lp-room-border: #8a8a86;
     border: 1.5px solid var(--lp-room-border); border-radius: 0; background: #f4f4f2; color: #1d1d1b;
