@@ -51,12 +51,6 @@ function withoutOwnHold(map: LockerMap): LockerMap {
     };
 }
 
-// Units the server did not rank (for example on another floor) go last.
-function nearbyRank(room: MapRoom, unitId: string): number {
-    const rank = room.nearby_unit_ids.indexOf(unitId);
-    return rank < 0 ? Number.MAX_SAFE_INTEGER : rank;
-}
-
 const REFRESH_AFTER_MS = 10000;
 
 export default function LockerPickerPage() {
@@ -181,7 +175,7 @@ export default function LockerPickerPage() {
     const floor = m.floors.find(f => f.id === floorId) ?? m.floors[0];
     const browsedRoom = m.rooms.find(room => room.id === roomId && room.floor_id === floor?.id);
     const units = m.units.filter(unit => unit.floor_id === floor?.id)
-        .sort((a, b) => (browsedRoom ? nearbyRank(browsedRoom, a.id) - nearbyRank(browsedRoom, b.id) : 0) || a.number - b.number);
+        .sort((a, b) => a.number - b.number);
     const roomsOnFloor = m.rooms.filter(room => room.floor_id === floor?.id).sort((a, b) => a.label.localeCompare(b.label));
     const held = m.hold ? locate(m, m.hold.locker_id) : undefined;
     const selected = locate(m, selectedId);

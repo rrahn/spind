@@ -136,6 +136,23 @@ test.describe('guardian picks a locker', () => {
         await expect(page.getByRole('button', { name: 'Fach 001-03, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
     });
 
+    test('keeps cabinets in number order when choosing a different room', async ({ page }) => {
+        await serveMap(page, demoLockerMap);
+        await page.goto('/konto/schliessfach/p1');
+
+        const cabinets = page.locator('.lp-face-card h3');
+        const numbers = Array.from({ length: 10 }, (_, i) => `Schrank ${String(i + 1).padStart(3, '0')}`);
+        await expect(cabinets).toHaveText(numbers);
+
+        await page.getByRole('button', { name: 'Raum 045', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Fach 005-01, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(cabinets).toHaveText(numbers);
+
+        await page.getByRole('combobox', { name: 'Raum' }).selectOption('r052');
+        await expect(page.getByRole('button', { name: 'Fach 008-01, ausgewählt' })).toHaveAttribute('aria-pressed', 'true');
+        await expect(cabinets).toHaveText(numbers);
+    });
+
     test('clicking the classroom selects the closest free compartment, marks its cabinet and stays in place', async ({ page }) => {
         await serveMap(page, demoLockerMap);
         await page.goto('/konto/schliessfach/p1');
